@@ -34,7 +34,7 @@ def _token_event(
 def test_public_services_requires_token(api_gateway_event: Any) -> None:
     event = api_gateway_event(method="GET", path="/v1/partner/services")
     with pytest.raises(AuthenticationError):
-        pservices.handle_public_services_request(event, "GET", "/v1/partner/services")
+        pservices.handle_partner_services_request(event, "GET", "/v1/partner/services")
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
@@ -47,7 +47,7 @@ def test_public_services_user_cannot_write(api_gateway_event: Any, method: str) 
     )
     event = _token_event(api_gateway_event, path, scope="user", method=method)
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        pservices.handle_public_services_request(event, method, path)
+        pservices.handle_partner_services_request(event, method, path)
 
 
 def test_public_services_lists(
@@ -57,7 +57,7 @@ def test_public_services_lists(
     monkeypatch.setattr(
         pservices, "list_services", lambda _event: {"statusCode": 200, "body": "{}"}
     )
-    response = pservices.handle_public_services_request(
+    response = pservices.handle_partner_services_request(
         _token_event(api_gateway_event, "/v1/partner/services"),
         "GET",
         "/v1/partner/services",
@@ -77,7 +77,7 @@ def test_public_services_admin_create_uses_token_actor(
         return {"statusCode": 201, "body": "{}"}
 
     monkeypatch.setattr(pservices, "create_service", _create)
-    response = pservices.handle_public_services_request(
+    response = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             "/v1/partner/services",
@@ -122,10 +122,10 @@ def test_public_services_get_put_patch_delete_delegate(
     monkeypatch.setattr(pservices, "delete_service", _delete)
     path = f"/v1/partner/services/{service_id}"
 
-    get_response = pservices.handle_public_services_request(
+    get_response = pservices.handle_partner_services_request(
         _token_event(api_gateway_event, path), "GET", path
     )
-    put_response = pservices.handle_public_services_request(
+    put_response = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             path,
@@ -136,7 +136,7 @@ def test_public_services_get_put_patch_delete_delegate(
         "PUT",
         path,
     )
-    patch_response = pservices.handle_public_services_request(
+    patch_response = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             path,
@@ -147,7 +147,7 @@ def test_public_services_get_put_patch_delete_delegate(
         "PATCH",
         path,
     )
-    delete_response = pservices.handle_public_services_request(
+    delete_response = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             path,
@@ -181,7 +181,7 @@ def test_public_services_global_instances_list(
         lambda _event: {"statusCode": 200, "body": "{}"},
     )
     path = "/v1/partner/services/instances"
-    response = pservices.handle_public_services_request(
+    response = pservices.handle_partner_services_request(
         _token_event(api_gateway_event, path), "GET", path
     )
     assert response["statusCode"] == 200
@@ -191,7 +191,7 @@ def test_public_services_rejects_cover_image_and_discount_summary(
     api_gateway_event: Any,
 ) -> None:
     service_id = uuid4()
-    cover = pservices.handle_public_services_request(
+    cover = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             f"/v1/partner/services/{service_id}/cover-image",
@@ -202,7 +202,7 @@ def test_public_services_rejects_cover_image_and_discount_summary(
         f"/v1/partner/services/{service_id}/cover-image",
     )
     assert cover["statusCode"] == 404
-    summary = pservices.handle_public_services_request(
+    summary = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             f"/v1/partner/services/{service_id}/discount-code-usage-summary",

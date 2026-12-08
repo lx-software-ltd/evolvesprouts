@@ -34,7 +34,7 @@ def _token_event(
 def test_public_families_requires_token(api_gateway_event: Any) -> None:
     event = api_gateway_event(method="GET", path="/v1/partner/families")
     with pytest.raises(AuthenticationError):
-        pfamilies.handle_public_families_request(event, "GET", "/v1/partner/families")
+        pfamilies.handle_partner_families_request(event, "GET", "/v1/partner/families")
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH", "DELETE"])
@@ -47,7 +47,7 @@ def test_public_families_user_cannot_write(api_gateway_event: Any, method: str) 
     )
     event = _token_event(api_gateway_event, path, scope="user", method=method)
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        pfamilies.handle_public_families_request(event, method, path)
+        pfamilies.handle_partner_families_request(event, method, path)
 
 
 def test_public_families_admin_create_uses_token_actor(
@@ -62,7 +62,7 @@ def test_public_families_admin_create_uses_token_actor(
         return {"statusCode": 201, "body": "{}"}
 
     monkeypatch.setattr(pfamilies, "create_family", _create)
-    response = pfamilies.handle_public_families_request(
+    response = pfamilies.handle_partner_families_request(
         _token_event(
             api_gateway_event,
             "/v1/partner/families",
@@ -102,7 +102,7 @@ def test_public_families_get_missing_raises(
     monkeypatch.setattr(pfamilies, "get_engine", lambda: object())
     path = f"/v1/partner/families/{family_id}"
     with pytest.raises(NotFoundError):
-        pfamilies.handle_public_families_request(
+        pfamilies.handle_partner_families_request(
             _token_event(api_gateway_event, path), "GET", path
         )
 
@@ -122,7 +122,7 @@ def test_public_family_member_add_uses_token_actor(
 
     monkeypatch.setattr(pfamilies, "add_family_member", _add)
     path = f"/v1/partner/families/{family_id}/members"
-    response = pfamilies.handle_public_families_request(
+    response = pfamilies.handle_partner_families_request(
         _token_event(
             api_gateway_event,
             path,

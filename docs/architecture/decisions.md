@@ -1054,8 +1054,14 @@ geographic-area reads, and services under `/v1/partner/families`,
 route nesting match the corresponding admin contracts; family/organisation
 purchased-service labels, instance enrollments, cover-image upload,
 discount-code usage summary, and location delete stay on Cognito admin
-routes). Mailchimp jobs stay on Cognito admin routes. Customer billing is a
-separate grant: `/v1/partner/billing` accepts only an admin token whose
+routes). Mailchimp jobs stay on Cognito admin routes. Website guides are
+on `/v1/partner/guides`: list and get for both token scopes, and create,
+publish, and delete for `admin` tokens. The public library is every public
+asset tagged `client_document`. These routes are the `guide` subset. Create
+stores a restricted guide and a presigned upload. Publish, after the file
+is in storage, sets public visibility and the client tag. The creating
+token can delete that guide. The audit actor is `api-key:<id>`.
+Customer billing is a separate grant: `/v1/partner/billing` accepts only an admin token whose
 `api_keys.billing_enabled` is true. That covers invoices, payments, refunds,
 confirm, allocations, issued-PDF download, and the recent-enrollment picker.
 User tokens and existing admin tokens stay out. Writes require

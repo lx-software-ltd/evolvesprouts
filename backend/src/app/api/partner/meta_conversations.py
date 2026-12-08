@@ -36,7 +36,7 @@ _ANONYMOUS_NAMES = {
 }
 
 
-def handle_public_meta_request(
+def handle_partner_meta_request(
     event: Mapping[str, Any],
     method: str,
     path: str,

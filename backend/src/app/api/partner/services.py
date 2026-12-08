@@ -20,12 +20,12 @@ from app.api.admin_services import (
     list_services,
     update_service,
 )
-from app.api.partner.instances import handle_public_service_instances_request
+from app.api.partner.instances import handle_partner_service_instances_request
 from app.api.partner.token_auth import require_api_token, token_actor_sub
 from app.utils import method_not_allowed, not_found
 
 
-def handle_public_services_request(
+def handle_partner_services_request(
     event: Mapping[str, Any],
     method: str,
     path: str,
@@ -67,7 +67,7 @@ def handle_public_services_request(
         return method_not_allowed(event)
 
     if len(parts) >= 4 and parts[3] == "instances":
-        return handle_public_service_instances_request(
+        return handle_partner_service_instances_request(
             event,
             method,
             path,

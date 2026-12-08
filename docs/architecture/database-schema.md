@@ -211,7 +211,10 @@ backfills from existing `expense_attachments`.
 
 The `client_document` tag is a system tag for admin-assignable client-facing
 documents; migration `0015_add_client_document_tag` ensures it exists (seed data
-also inserts it for fresh databases).
+also inserts it for fresh databases). Public assets with this tag, of any
+type, are the website library. `/v1/partner/guides` lists and retrieves the
+`guide` subset. An admin token adds a restricted guide and publishes it
+after the file is stored.
 
 The `customer_invoice` tag is a reserved system tag for issued (and later voided)
 customer invoice PDFs. Migration `0077_invoice_assets` adds

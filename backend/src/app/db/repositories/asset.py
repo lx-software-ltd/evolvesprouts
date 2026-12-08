@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-
 from uuid import UUID
 
 from sqlalchemy import and_, delete, func, or_, select
@@ -151,7 +150,6 @@ class AssetRepository(BaseRepository[Asset]):
         limit: int = 50,
         cursor: UUID | None = None,
     ) -> Sequence[Asset]:
-        """List public assets only."""
         statement = select(Asset).where(Asset.visibility == AssetVisibility.PUBLIC)
         if cursor is not None:
             statement = statement.where(Asset.id > cursor)
@@ -164,6 +162,7 @@ class AssetRepository(BaseRepository[Asset]):
         limit: int = 50,
         cursor: UUID | None = None,
         language: str | None = None,
+        asset_type: AssetType | None = None,
     ) -> Sequence[Asset]:
         """List public assets tagged client_document for the public website."""
         client_tag_ids = select(Tag.id).where(
@@ -176,6 +175,8 @@ class AssetRepository(BaseRepository[Asset]):
             Asset.visibility == AssetVisibility.PUBLIC,
             Asset.id.in_(tagged_asset_ids),
         )
+        if asset_type is not None:
+            statement = statement.where(Asset.asset_type == asset_type)
         if language is not None:
             statement = statement.where(Asset.content_language == language)
         if cursor is not None:
@@ -260,7 +261,6 @@ class AssetRepository(BaseRepository[Asset]):
         visibility: AssetVisibility,
         created_by: str,
     ) -> Asset:
-        """Create and persist an asset."""
         entity = Asset(
             id=asset_id,
             title=title,
