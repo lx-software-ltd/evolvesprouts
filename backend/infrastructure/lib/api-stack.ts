@@ -3400,9 +3400,14 @@ export class ApiStack extends cdk.Stack {
 
     // Open health check. An HTTP request does not open a database.
     const health = api.root.addResource("health");
-    health.addMethod("GET", new apigateway.LambdaIntegration(healthFunction), {
+    const healthMethod = health.addMethod("GET", new apigateway.LambdaIntegration(healthFunction), {
       authorizationType: apigateway.AuthorizationType.NONE,
     });
+    addCheckovMethodSuppression(
+      healthMethod,
+      "CKV_AWS_59",
+      "Open liveness probe. HTTP GET returns status ok and does not read the database.",
+    );
 
     const v1 = api.root.addResource("v1");
 
@@ -4158,13 +4163,26 @@ function normalizeCorsOrigins(value: unknown): string[] {
     .filter((origin) => origin.length > 0);
 }
 
-function addCheckovMethodSuppression(
+export function addCheckovMethodSuppression(
   method: apigateway.Method,
   id: string,
-  comment: string
+  comment: string,
 ): void {
   const cfnMethod = method.node.defaultChild as apigateway.CfnMethod | undefined;
-  cfnMethod?.addMetadata("checkov", { skip: [{ id, comment }] });
+  if (!cfnMethod) {
+    return;
+  }
+  // addMetadata replaces the key. Keep earlier skip entries on this method.
+  const existing = cfnMethod.getMetadata("checkov");
+  const previous =
+    existing !== null && typeof existing === "object"
+      ? (existing as { skip?: unknown })
+      : {};
+  const previousSkip = Array.isArray(previous.skip) ? previous.skip : [];
+  cfnMethod.addMetadata("checkov", {
+    ...previous,
+    skip: [...previousSkip, { id, comment }],
+  });
 }
 
 function parseOptionalPort(value: string | undefined): number | undefined {
