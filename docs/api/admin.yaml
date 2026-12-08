@@ -7491,7 +7491,8 @@ components:
       type: string
       enum: [admin, user]
       description: >
-        admin is full access on token-protected routes; user is GET only.
+        admin may write partner routes; user is GET only. Billing routes
+        also require billing_enabled on the token.
     ApiKeyStatus:
       type: string
       enum: [active, expired, revoked]
@@ -7502,6 +7503,7 @@ components:
         - name
         - key_prefix
         - scope
+        - billing_enabled
         - status
         - created_at
       properties:
@@ -7514,6 +7516,11 @@ components:
           type: string
         scope:
           $ref: "#/components/schemas/ApiKeyScope"
+        billing_enabled:
+          type: boolean
+          description: >
+            When true, an admin token may call `/v1/partner/billing`.
+            Existing tokens stay false. User tokens cannot set this.
         status:
           $ref: "#/components/schemas/ApiKeyStatus"
         created_by:
@@ -7557,6 +7564,12 @@ components:
           maxLength: 200
         scope:
           $ref: "#/components/schemas/ApiKeyScope"
+        billing_enabled:
+          type: boolean
+          default: false
+          description: >
+            Opt in to `/v1/partner/billing`. Allowed only when scope is admin.
+            Omitted or false leaves billing off.
         expires_at:
           type: string
           format: date-time

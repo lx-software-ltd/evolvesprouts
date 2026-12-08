@@ -46,7 +46,7 @@ from app.api.assets import (
 )
 from app.api.assets.public_free_assets import handle_public_free_assets_list_request
 from app.api.assets.public_media_assets import handle_media_request
-from app.api.partner.billing import handle_public_billing_request
+from app.api.partner.billing import handle_partner_billing_request
 from app.api.partner.contacts import handle_public_contacts_request
 from app.api.partner.families import handle_public_families_request
 from app.api.partner.geographic_areas import handle_public_geographic_areas_request
@@ -188,7 +188,7 @@ _CANONICAL_ROUTES: tuple[
         False,
         handle_public_meta_request,
     ),
-    ("/v1/partner/billing", False, handle_public_billing_request),
+    ("/v1/partner/billing", False, handle_partner_billing_request),
     ("/v1/partner/contacts", False, handle_public_contacts_request),
     ("/v1/partner/families", False, handle_public_families_request),
     ("/v1/partner/services", False, handle_public_services_request),

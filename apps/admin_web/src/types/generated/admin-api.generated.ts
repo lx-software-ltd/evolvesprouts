@@ -3237,7 +3237,7 @@ export interface components {
             business_display_names?: string[];
         };
         /**
-         * @description admin is full access on token-protected routes; user is GET only.
+         * @description admin may write partner routes; user is GET only. Billing routes also require billing_enabled on the token.
          * @enum {string}
          */
         ApiKeyScope: "admin" | "user";
@@ -3249,6 +3249,8 @@ export interface components {
             name: string;
             key_prefix: string;
             scope: components["schemas"]["ApiKeyScope"];
+            /** @description When true, an admin token may call `/v1/partner/billing`. Existing tokens stay false. User tokens cannot set this. */
+            billing_enabled: boolean;
             status: components["schemas"]["ApiKeyStatus"];
             created_by?: string | null;
             /** Format: date-time */
@@ -3267,6 +3269,11 @@ export interface components {
         CreateApiKeyRequest: {
             name: string;
             scope: components["schemas"]["ApiKeyScope"];
+            /**
+             * @description Opt in to `/v1/partner/billing`. Allowed only when scope is admin. Omitted or false leaves billing off.
+             * @default false
+             */
+            billing_enabled: boolean;
             /** Format: date-time */
             expires_at?: string | null;
         };

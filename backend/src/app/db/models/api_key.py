@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Text, text
+from sqlalchemy import Boolean, CheckConstraint, Text, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
@@ -53,6 +53,12 @@ class ApiKey(Base):
         Text(),
         nullable=False,
         comment="Access scope: admin (full) or user (read-only)",
+    )
+    billing_enabled: Mapped[bool] = mapped_column(
+        Boolean(),
+        nullable=False,
+        server_default=text("false"),
+        comment="When true, an admin token may call /v1/partner/billing",
     )
     created_by: Mapped[str | None] = mapped_column(
         Text(),

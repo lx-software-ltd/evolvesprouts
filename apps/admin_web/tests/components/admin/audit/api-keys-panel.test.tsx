@@ -21,6 +21,7 @@ const sampleKey = {
   name: 'Partner read',
   key_prefix: 'esk_testdisp',
   scope: 'user' as const,
+  billing_enabled: false,
   status: 'active' as const,
   created_by: 'admin-user',
   created_at: '2026-08-01T00:00:00+00:00',
@@ -62,12 +63,43 @@ describe('ApiKeysPanel', () => {
       expect(mockCreate).toHaveBeenCalledWith({
         name: 'New key',
         scope: 'admin',
+        billing_enabled: false,
         expires_at: null,
       });
     });
     expect(await screen.findByText(/esk_shown_once/)).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole('cell', { name: 'New API key' })).toBeNull();
+    });
+  });
+
+  it('opts an admin token into billing only when the checkbox is checked', async () => {
+    mockCreate.mockResolvedValue({
+      ...sampleKey,
+      id: '33333333-3333-4333-8333-333333333333',
+      name: 'Billing key',
+      scope: 'admin',
+      billing_enabled: true,
+      api_token: 'esk_billing_once',
+    });
+    const user = userEvent.setup();
+    render(<ApiKeysPanel />);
+    expect(await screen.findByText('Partner read')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'New API key' }));
+    expect(screen.queryByLabelText('Billing')).toBeNull();
+    await user.type(screen.getByLabelText('Name'), 'Billing key');
+    await user.selectOptions(screen.getByLabelText('Scope'), 'admin');
+    await user.click(screen.getByLabelText('Billing'));
+    await user.click(screen.getByRole('button', { name: 'Create API key' }));
+
+    await waitFor(() => {
+      expect(mockCreate).toHaveBeenCalledWith({
+        name: 'Billing key',
+        scope: 'admin',
+        billing_enabled: true,
+        expires_at: null,
+      });
     });
   });
 

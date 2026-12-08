@@ -1,13 +1,15 @@
 openapi: 3.0.3
 info:
   title: Partner API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     Token routes. Send `Authorization: Bearer` with a hashed API token.
     `admin` tokens may write. `user` tokens are GET only.
     Customer billing under `/v1/partner/billing` uses the same request and
-    response bodies as `/v1/admin/billing`. CSV export, payment delete, and
-    the dashboard bill-to lookup stay on the Cognito admin routes.
+    response bodies as `/v1/admin/billing`, and only an admin token with
+    `billing_enabled` may call it. Writes require an `Idempotency-Key` header.
+    CSV export, payment delete, and the dashboard bill-to lookup stay on the
+    Cognito admin routes.
 
 servers:
   - url: https://api.evolvesprouts.com
@@ -1824,7 +1826,7 @@ paths:
       summary: List customer payments (token API)
       description: >
         Same cursor-paginated list as `GET /v1/admin/billing/payments`.
-        `user` and `admin` tokens may call this route.
+        Requires an admin API token with billing enabled.
       security:
         - ApiTokenAuth: []
       parameters:
@@ -1880,13 +1882,15 @@ paths:
       operationId: postV1PartnerBillingPayments
       summary: Create customer payment row (token API)
       description: >
-        `admin` tokens only. Creates either an outbound refund
+        Requires an admin API token with billing enabled. Creates either an outbound refund
         (`direction: refund` + `originalPaymentId`) or a manual inbound payment
         (`direction: inbound`; `enrollmentId` is optional). Succeeded inbound
         payments follow the same receipt generation path as payment confirm.
         The audit actor is `api-key:<id>`.
       security:
         - ApiTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -1922,7 +1926,7 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           description: >
-            Duplicate manual inbound payment for the same enrollment and external reference.
+            Duplicate manual inbound payment for the same enrollment and external reference, or the Idempotency-Key was reused for a different request.
           content:
             application/json:
               schema:
@@ -1973,12 +1977,14 @@ paths:
       operationId: patchV1PartnerBillingPaymentsById
       summary: Update manual inbound customer payment (token API)
       description: >
-        `admin` tokens only. Same rules as
+        Requires an admin API token with billing enabled. Same rules as
         `PATCH /v1/admin/billing/payments/{id}`: manual inbound rows without a
         Stripe PaymentIntent, enrollment immutable, succeeded rows allow method
         and external reference only.
       security:
         - ApiTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -2008,7 +2014,9 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: Duplicate manual inbound payment for the same enrollment and external reference.
+          description: >
+            Duplicate manual inbound payment for the same enrollment and external
+            reference, or the Idempotency-Key was reused for a different request.
           content:
             application/json:
               schema:
@@ -2026,7 +2034,7 @@ paths:
       operationId: postV1PartnerBillingPaymentsByIdConfirm
       summary: Confirm pending inbound payment (token API)
       description: >
-        `admin` tokens only. Same transition as
+        Requires an admin API token with billing enabled. Same transition as
         `POST /v1/admin/billing/payments/{id}/confirm`: pending becomes
         succeeded, `confirmed_by` is `api-key:<id>`, and a receipt is generated
         when applicable. With `ENROLLMENT_AUTO_INVOICE` off, this does not
@@ -2034,6 +2042,8 @@ paths:
         settle the invoice.
       security:
         - ApiTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: false
         content:
@@ -2063,6 +2073,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -2073,8 +2085,9 @@ paths:
       description: >
         Same picker as `GET /v1/admin/billing/enrollments/recent-for-invoicing`:
         non-cancelled enrollments with `enrolled_at` within the last 730 days.
-        `user` and `admin` tokens may call this route. Enrollment create and
-        update stay on Cognito admin routes.
+        Requires an admin API token with billing enabled. Instance enrollment
+        create and update stay off partner routes. This picker is the billing
+        exception.
       security:
         - ApiTokenAuth: []
       parameters:
@@ -2135,8 +2148,8 @@ paths:
       description: >
         Same filters and summary fields as `GET /v1/admin/billing/invoices`,
         including `amountAllocated`, `balanceDue`, `paidAt`, and `isPaid`.
-        Lifecycle `status` stays `draft`, `issued`, or `void`. `user` and
-        `admin` tokens may call this route.
+        Lifecycle `status` stays `draft`, `issued`, or `void`. Requires an
+        admin API token with billing enabled.
       security:
         - ApiTokenAuth: []
       parameters:
@@ -2227,11 +2240,13 @@ paths:
       operationId: postV1PartnerBillingInvoices
       summary: Create draft customer invoice (token API)
       description: >
-        `admin` tokens only. Same body as `POST /v1/admin/billing/invoices`:
+        Requires an admin API token with billing enabled. Same body as `POST /v1/admin/billing/invoices`:
         `draftKind` `enrollment_merge` with `enrollmentIds`, or
         `customized_manual` with `billTo`, `currency`, and `lines`.
       security:
         - ApiTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -2269,6 +2284,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /v1/partner/billing/invoices/{id}:
     parameters:
@@ -2309,11 +2326,13 @@ paths:
       operationId: deleteV1PartnerBillingInvoicesById
       summary: Delete draft customer invoice (token API)
       description: >
-        `admin` tokens only. Permanently deletes a `draft` invoice and its
+        Requires an admin API token with billing enabled. Permanently deletes a `draft` invoice and its
         lines. Issued and void invoices, and drafts with payment allocations,
         are rejected.
       security:
         - ApiTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Invoice deleted.
@@ -2340,6 +2359,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -2355,8 +2376,10 @@ paths:
       operationId: getV1PartnerBillingInvoicesByIdPdf
       summary: Get time-limited URL to open invoice PDF (token API)
       description: >
-        Same signed download as `GET /v1/admin/billing/invoices/{id}/pdf`.
-        `user` and `admin` tokens may call this route.
+        Returns a signed URL for an invoice PDF that is already stored.
+        Draft invoices, and void invoices with no stored PDF, return 404.
+        This route does not render or upload a preview. Requires an admin
+        API token with billing enabled.
       security:
         - ApiTokenAuth: []
       responses:
@@ -2399,7 +2422,7 @@ paths:
       operationId: postV1PartnerBillingInvoicesByIdIssue
       summary: Issue invoice (token API)
       description: >
-        `admin` tokens only. Same issue step as
+        Requires an admin API token with billing enabled. Same issue step as
         `POST /v1/admin/billing/invoices/{id}/issue`: assigns the number,
         renders the PDF, and creates one pending inbound payment for a
         positive uncovered total. The payment is not allocated at issue time.
@@ -2407,6 +2430,8 @@ paths:
         enrollment line.
       security:
         - ApiTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Invoice issued.
@@ -2437,6 +2462,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -2452,10 +2479,12 @@ paths:
       operationId: postV1PartnerBillingInvoicesByIdVoid
       summary: Void issued invoice (token API)
       description: >
-        `admin` tokens only. Voids an issued invoice. Draft invoices are
+        Requires an admin API token with billing enabled. Voids an issued invoice. Draft invoices are
         deleted instead. Already-void invoices are rejected.
       security:
         - ApiTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -2491,6 +2520,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -2506,11 +2537,15 @@ paths:
       operationId: postV1PartnerBillingInvoicesByIdEmail
       summary: Email issued invoice PDF (token API)
       description: >
-        `admin` tokens only. Same send path as
-        `POST /v1/admin/billing/invoices/{id}/email`. `toEmail` accepts one
-        address or a comma-separated list.
+        Requires an admin API token with billing enabled. Sends the issued
+        PDF only. A missing invoice returns 404. A draft, a void invoice, a
+        missing issued PDF, or unconfigured mail returns 409. `toEmail` is
+        one address or a comma-separated list of at most 10 addresses, and
+        every address must already belong to the invoice bill-to party.
       security:
         - ApiTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -2528,7 +2563,7 @@ paths:
                   example: "billing@example.com, accounts@example.com"
       responses:
         "200":
-          description: Email sent (best-effort).
+          description: The invoice email was sent.
           content:
             application/json:
               schema:
@@ -2548,13 +2583,21 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            The invoice is not issued, has no stored PDF, or mail is not configured.
+            A reused Idempotency-Key for a different request also returns 409.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/partner/billing/allocations:
     post:
       operationId: postV1PartnerBillingAllocations
       summary: Allocate payment amount to invoice (token API)
       description: >
-        `admin` tokens only. Same body as `POST /v1/admin/billing/allocations`.
+        Requires an admin API token with billing enabled. Same body as `POST /v1/admin/billing/allocations`.
         The payment must already be succeeded. Settlement (`balanceDue`,
         `paidAt`, `isPaid`) is recomputed in this call. While
         `ENROLLMENT_AUTO_INVOICE` is off, this is the step that marks an
@@ -2588,6 +2631,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "404":
           $ref: "#/components/responses/NotFound"
 components:
@@ -2668,6 +2713,18 @@ components:
         type: string
         format: uuid
       description: Pagination cursor from the previous response's `next_cursor`.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        Required on partner billing writes. Repeating the same key and the
+        same request returns the stored response. A different body, or a
+        write that is still in progress, returns 409.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
 
   responses:
     BadRequest:
@@ -2678,6 +2735,14 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
     Forbidden:
       description: Authorization or verification failed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: >
+        The Idempotency-Key was reused with a different request, or that
+        write is still in progress.
       content:
         application/json:
           schema:

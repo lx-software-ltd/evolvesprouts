@@ -124,7 +124,8 @@ def list_recent_enrollments_for_invoicing(
     Uses a 730-day rolling window (two 365-day windows), consistent with the prior one-year window.
 
     Tenant note: this deployment is single-tenant Aurora; there is no tenant_id column on
-    enrollments. Authorization is enforced at API Gateway (admin group).
+    enrollments. Callers enforce authorization. The admin route uses the Cognito admin
+    authorizer. The partner route allows only an admin token with billing enabled.
     """
     cutoff = datetime.now(UTC) - timedelta(days=_DRAFT_INVOICE_ENROLLMENT_LOOKBACK_DAYS)
     limit = parse_limit(event, default=_PICKER_MAX_LIMIT, max_limit=_PICKER_MAX_LIMIT)
