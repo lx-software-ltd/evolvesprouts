@@ -26,7 +26,7 @@ from app.db.engine import get_engine
 from app.db.models.api_key import ApiKey
 from app.db.repositories.api_key import ApiKeyRepository
 from app.exceptions import NotFoundError, ValidationError
-from app.services.api_keys import ALLOWED_SCOPES, generate_api_key
+from app.services.api_keys import ALLOWED_SCOPES, SCOPE_ADMIN, generate_api_key
 from app.utils import json_response, method_not_allowed, not_found, parse_datetime
 from app.utils.logging import get_logger
 
@@ -106,6 +106,7 @@ def _create_api_key(event: Mapping[str, Any], *, actor_sub: str) -> dict[str, An
         )
 
     expires_at = _parse_optional_expiry(body.get("expires_at"))
+    billing_enabled = _parse_billing_enabled(body.get("billing_enabled"), scope)
     generated = generate_api_key()
 
     with Session(get_engine()) as session:
@@ -116,6 +117,7 @@ def _create_api_key(event: Mapping[str, Any], *, actor_sub: str) -> dict[str, An
             key_prefix=generated.prefix,
             key_hash=generated.key_hash,
             scope=scope,
+            billing_enabled=billing_enabled,
             created_by=actor_sub,
             expires_at=expires_at,
         )
@@ -151,6 +153,23 @@ def _revoke_api_key(
         return json_response(200, _serialize_api_key(entity), event=event)
 
 
+def _parse_billing_enabled(value: Any, scope: str) -> bool:
+    """Billing stays off unless an admin token opts in."""
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise ValidationError(
+            "billing_enabled must be a boolean",
+            field="billing_enabled",
+        )
+    if value and scope != SCOPE_ADMIN:
+        raise ValidationError(
+            "billing_enabled is only allowed when scope is admin",
+            field="billing_enabled",
+        )
+    return value
+
+
 def _parse_optional_expiry(value: Any) -> datetime | None:
     """Parse an optional expiry timestamp; must be in the future."""
     if value is None or value == "":
@@ -181,6 +200,7 @@ def _serialize_api_key(entity: ApiKey) -> dict[str, Any]:
         "name": entity.name,
         "key_prefix": entity.key_prefix,
         "scope": entity.scope,
+        "billing_enabled": bool(entity.billing_enabled),
         "status": _key_status(entity),
         "created_by": entity.created_by,
         "created_at": _isoformat(entity.created_at),

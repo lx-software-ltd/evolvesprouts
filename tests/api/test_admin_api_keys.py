@@ -48,6 +48,7 @@ def test_admin_api_keys_lists_metadata_without_hash(
         name="Integration",
         key_prefix="esk_testdisp",
         scope="user",
+        billing_enabled=False,
         created_by="admin-user",
         created_at=datetime(2026, 8, 1, tzinfo=UTC),
         expires_at=None,
@@ -134,6 +135,63 @@ def test_admin_api_keys_create_returns_plaintext_once(
     body = json.loads(response["body"])
     assert body["api_token"] == generated.plaintext
     assert body["scope"] == "admin"
+    assert body["billing_enabled"] is False
+
+
+def test_admin_api_keys_billing_flag_follows_scope(
+    api_gateway_event: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    generated = generate_api_key()
+    created_flags: list[bool] = []
+
+    class _FakeRepo:
+        def __init__(self, _session: object) -> None:
+            pass
+
+        def create(self, entity: Any) -> object:
+            created_flags.append(entity.billing_enabled)
+            return entity
+
+    class _Session:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_a: object) -> bool:
+            return False
+
+        def commit(self) -> None:
+            return None
+
+        def refresh(self, entity: Any) -> None:
+            entity.id = uuid4()
+            entity.created_at = datetime.now(UTC)
+
+    monkeypatch.setattr(aak, "ApiKeyRepository", _FakeRepo)
+    monkeypatch.setattr(aak, "Session", lambda _e: _Session())
+    monkeypatch.setattr(aak, "get_engine", lambda: object())
+    monkeypatch.setattr(aak, "set_audit_context", lambda *_a, **_k: None)
+    monkeypatch.setattr(aak, "generate_api_key", lambda: generated)
+
+    enabled = _identity_event(
+        api_gateway_event,
+        "/v1/admin/api-keys",
+        method="POST",
+        body=json.dumps({"name": "Billing", "scope": "admin", "billing_enabled": True}),
+    )
+    response = aak.handle_admin_api_keys_request(enabled, "POST", "/v1/admin/api-keys")
+    assert response["statusCode"] == 201
+    assert json.loads(response["body"])["billing_enabled"] is True
+    assert created_flags == [True]
+
+    user_event = _identity_event(
+        api_gateway_event,
+        "/v1/admin/api-keys",
+        method="POST",
+        body=json.dumps({"name": "Reader", "scope": "user", "billing_enabled": True}),
+    )
+    with pytest.raises(ValidationError, match="scope is admin"):
+        aak.handle_admin_api_keys_request(user_event, "POST", "/v1/admin/api-keys")
 
 
 def test_admin_api_keys_rejects_unknown_scope(api_gateway_event: Any) -> None:

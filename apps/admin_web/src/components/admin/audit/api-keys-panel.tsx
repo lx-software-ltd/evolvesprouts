@@ -65,7 +65,7 @@ function ApiKeyDraftEditor({ page }: { page: ReturnType<typeof useApiKeysPanel> 
           <AdminField
             label='Scope'
             htmlFor='api-key-scope'
-            hint='Admin tokens have full access to /v1/public routes; User tokens are read-only.'
+            hint='Admin tokens can write partner routes. User tokens are read-only. Billing stays off until enabled below.'
           >
             <Select
               id='api-key-scope'
@@ -76,6 +76,21 @@ function ApiKeyDraftEditor({ page }: { page: ReturnType<typeof useApiKeysPanel> 
               <option value='admin'>Admin (full access)</option>
             </Select>
           </AdminField>
+          {page.scope === 'admin' ? (
+            <AdminField
+              label='Billing'
+              htmlFor='api-key-billing'
+              hint='Issue invoices, confirm payments, refund, and allocate. Existing tokens stay off until a new key is created with this checked.'
+            >
+              <input
+                id='api-key-billing'
+                type='checkbox'
+                className='h-4 w-4 rounded border-slate-300 text-slate-900'
+                checked={page.billingEnabled}
+                onChange={(event) => page.setBillingEnabled(event.target.checked)}
+              />
+            </AdminField>
+          ) : null}
           <AdminField label='Expires at (optional)' htmlFor='api-key-expires'>
             <Input
               id='api-key-expires'
@@ -102,6 +117,11 @@ function ApiKeyDetails({ row }: { row: AdminApiKeySummary }) {
       <AdminFieldGrid columns={4}>
         {field('Name', `api-key-${row.id}-name`, row.name, 2)}
         {field('Scope', `api-key-${row.id}-scope`, scopeLabel(row.scope))}
+        {field(
+          'Billing',
+          `api-key-${row.id}-billing`,
+          row.billing_enabled ? 'Enabled' : 'Off',
+        )}
         {field('Expires at', `api-key-${row.id}-expires`, formatWhen(row.expires_at))}
         {field('Prefix', `api-key-${row.id}-prefix`, row.key_prefix)}
         {field('Status', `api-key-${row.id}-status`, row.status)}

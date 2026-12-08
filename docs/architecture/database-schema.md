@@ -724,11 +724,23 @@ maps legacy `note.id` to the **first** inserted row’s UUID.
 
 - Hashed API tokens for `/v1/partner/*` routes (header `Authorization: Bearer`).
 - Stores `name`, `key_prefix` (display only), `key_hash` (PBKDF2-HMAC-SHA256 of plaintext),
-  `scope` (`admin` full access or `user` GET-only), optional `expires_at`,
-  `revoked_at`, and `last_used_at`.
+  `scope` (`admin` full access or `user` GET-only), `billing_enabled` (default false;
+  only an admin token may set it), optional `expires_at`, `revoked_at`, and `last_used_at`.
 - Plaintext is returned once at create and is never persisted.
 - Unique index on `key_hash`. Audited via `api_keys_audit_trigger`
   (`key_hash` is redacted in admin audit API responses).
+- Migration `0093_partner_bill_guard` adds `billing_enabled` and the
+  `partner_billing_idempotency` table. That table stores one row per
+  `(api_key_id, idempotency_key)` for partner billing writes. A null
+  `response_status` means the write is in progress. No seed rows.
+
+## Table: partner_billing_idempotency
+
+- Claims `Idempotency-Key` values for `/v1/partner/billing` writes.
+- `api_key_id` references `api_keys.id` with `ON DELETE CASCADE`.
+- Unique on `(api_key_id, idempotency_key)`. `request_hash` is the method,
+  path, and body. `response_status` and `response_body` store the finished
+  response so a retry returns it instead of creating another payment or draft.
 
 ## Services tables
 
@@ -910,6 +922,10 @@ Migration `0055_customer_billing_ar` introduces:
 `currency`, and cursor pagination (`cursor`, `limit`). Summary and detail payloads include
 `amountAllocated`, `balanceDue`, `paidAt`, and `isPaid` (derived; lifecycle `status` stays draft/issued/void).
 `GET /v1/admin/billing/invoices/{id}` returns the invoice with line items (for example allocation line UUIDs).
+The same invoice, payment, allocation, and recent-enrollment routes are on
+`/v1/partner/billing` for an admin API token with `billing_enabled`. User tokens
+and admin tokens without that flag receive 403. Writes require `Idempotency-Key`.
+CSV export, payment delete, and the dashboard bill-to lookup stay on `/v1/admin/billing`.
 
 Issuing a **positive-total** invoice (`POST /v1/admin/billing/invoices/{id}/issue`) also
 inserts one pending inbound `customer_payments` row for the uncovered remainder and the invoice

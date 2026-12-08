@@ -47,6 +47,7 @@ export function useApiKeysPanel() {
   const [saveError, setSaveError] = useState('');
   const [name, setName] = useState('');
   const [scope, setScope] = useState<ApiKeyScope>('user');
+  const [billingEnabled, setBillingEnabled] = useState(false);
   const [expiresAt, setExpiresAt] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [revokeBusyId, setRevokeBusyId] = useState<string | null>(null);
@@ -88,6 +89,7 @@ export function useApiKeysPanel() {
   const resetForm = useCallback(() => {
     setName('');
     setScope('user');
+    setBillingEnabled(false);
     setExpiresAt('');
     setSaveError('');
     clearDirty();
@@ -118,6 +120,7 @@ export function useApiKeysPanel() {
       const created = await createAdminApiKey({
         name: name.trim(),
         scope,
+        billing_enabled: scope === 'admin' && billingEnabled,
         expires_at: toIsoExpiry(expiresAt),
       });
       setCreatedToken(created.api_token);
@@ -171,7 +174,14 @@ export function useApiKeysPanel() {
     name,
     setName: track(setName),
     scope,
-    setScope: track(setScope),
+    setScope: (next: ApiKeyScope) => {
+      track(setScope)(next);
+      if (next !== 'admin') {
+        track(setBillingEnabled)(false);
+      }
+    },
+    billingEnabled,
+    setBillingEnabled: track(setBillingEnabled),
     expiresAt,
     setExpiresAt: track(setExpiresAt),
     isSaving,
