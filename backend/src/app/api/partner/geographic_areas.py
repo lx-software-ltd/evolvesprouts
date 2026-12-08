@@ -15,7 +15,7 @@ from app.api.partner.token_auth import require_api_token
 from app.utils import method_not_allowed, not_found
 
 
-def handle_public_geographic_areas_request(
+def handle_partner_geographic_areas_request(
     event: Mapping[str, Any],
     method: str,
     path: str,

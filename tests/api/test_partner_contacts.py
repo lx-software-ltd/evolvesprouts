@@ -56,7 +56,7 @@ def _empty_related_flags(
 def test_public_contacts_requires_token(api_gateway_event: Any) -> None:
     event = api_gateway_event(method="GET", path="/v1/partner/contacts")
     with pytest.raises(AuthenticationError):
-        pcontacts.handle_public_contacts_request(event, "GET", "/v1/partner/contacts")
+        pcontacts.handle_partner_contacts_request(event, "GET", "/v1/partner/contacts")
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH", "DELETE"])
@@ -69,7 +69,7 @@ def test_public_contacts_user_cannot_write(api_gateway_event: Any, method: str) 
     )
     event = _token_event(api_gateway_event, path, scope="user", method=method)
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        pcontacts.handle_public_contacts_request(event, method, path)
+        pcontacts.handle_partner_contacts_request(event, method, path)
 
 
 def test_public_contacts_lists_with_admin_payload(
@@ -118,7 +118,7 @@ def test_public_contacts_lists_with_admin_payload(
         },
     )
 
-    response = pcontacts.handle_public_contacts_request(
+    response = pcontacts.handle_partner_contacts_request(
         _token_event(
             api_gateway_event,
             "/v1/partner/contacts",
@@ -170,7 +170,7 @@ def test_public_contacts_get_returns_contact(
     )
 
     path = f"/v1/partner/contacts/{contact_id}"
-    response = pcontacts.handle_public_contacts_request(
+    response = pcontacts.handle_partner_contacts_request(
         _token_event(api_gateway_event, path),
         "GET",
         path,
@@ -200,7 +200,7 @@ def test_public_contacts_get_not_found(
 
     path = f"/v1/partner/contacts/{contact_id}"
     with pytest.raises(NotFoundError):
-        pcontacts.handle_public_contacts_request(
+        pcontacts.handle_partner_contacts_request(
             _token_event(api_gateway_event, path),
             "GET",
             path,
@@ -226,7 +226,7 @@ def test_public_contacts_admin_create_uses_token_actor(
         method="POST",
         api_key_id=api_key_id,
     )
-    response = pcontacts.handle_public_contacts_request(
+    response = pcontacts.handle_partner_contacts_request(
         event, "POST", "/v1/partner/contacts"
     )
     assert response["statusCode"] == 201
@@ -255,7 +255,7 @@ def test_public_contacts_admin_update_and_delete_use_token_actor(
     monkeypatch.setattr(pcontacts, "delete_contact", _delete)
     path = f"/v1/partner/contacts/{contact_id}"
 
-    update_response = pcontacts.handle_public_contacts_request(
+    update_response = pcontacts.handle_partner_contacts_request(
         _token_event(
             api_gateway_event,
             path,
@@ -266,7 +266,7 @@ def test_public_contacts_admin_update_and_delete_use_token_actor(
         "PATCH",
         path,
     )
-    delete_response = pcontacts.handle_public_contacts_request(
+    delete_response = pcontacts.handle_partner_contacts_request(
         _token_event(
             api_gateway_event,
             path,
@@ -288,7 +288,7 @@ def test_public_contacts_admin_update_and_delete_use_token_actor(
 def test_public_contacts_rejects_unknown_methods(
     api_gateway_event: Any,
 ) -> None:
-    put_response = pcontacts.handle_public_contacts_request(
+    put_response = pcontacts.handle_partner_contacts_request(
         _token_event(
             api_gateway_event,
             "/v1/partner/contacts",
@@ -306,7 +306,7 @@ def test_public_contact_notes_user_cannot_write(api_gateway_event: Any) -> None:
     path = f"/v1/partner/contacts/{contact_id}/notes"
     event = _token_event(api_gateway_event, path, scope="user", method="POST")
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        pcontacts.handle_public_contacts_request(event, "POST", path)
+        pcontacts.handle_partner_contacts_request(event, "POST", path)
 
 
 def test_public_contacts_user_cannot_merge(api_gateway_event: Any) -> None:
@@ -317,7 +317,7 @@ def test_public_contacts_user_cannot_merge(api_gateway_event: Any) -> None:
         method="POST",
     )
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        pcontacts.handle_public_contacts_request(
+        pcontacts.handle_partner_contacts_request(
             event, "POST", "/v1/partner/contacts/merge"
         )
 
@@ -387,7 +387,7 @@ def test_public_contacts_merge_runs_admin_handler(
     )
     monkeypatch.setattr(merge_api, "remove_contact_from_mailchimp", _remove)
 
-    response = pcontacts.handle_public_contacts_request(
+    response = pcontacts.handle_partner_contacts_request(
         _token_event(
             api_gateway_event,
             "/v1/partner/contacts/merge",
@@ -425,13 +425,13 @@ def test_public_contacts_merge_rejects_more_than_ten(
         body=json.dumps({"contact_ids": ids, "keeper_contact_id": ids[0]}),
     )
     with pytest.raises(ValidationError, match="at most 10"):
-        pcontacts.handle_public_contacts_request(
+        pcontacts.handle_partner_contacts_request(
             event, "POST", "/v1/partner/contacts/merge"
         )
 
 
 def test_public_contacts_merge_rejects_non_post(api_gateway_event: Any) -> None:
-    response = pcontacts.handle_public_contacts_request(
+    response = pcontacts.handle_partner_contacts_request(
         _token_event(
             api_gateway_event,
             "/v1/partner/contacts/merge",
@@ -459,7 +459,7 @@ def test_public_contact_notes_admin_create_uses_token_actor(
 
     monkeypatch.setattr(pcontacts, "create_contact_note", _create)
     path = f"/v1/partner/contacts/{contact_id}/notes"
-    response = pcontacts.handle_public_contacts_request(
+    response = pcontacts.handle_partner_contacts_request(
         _token_event(
             api_gateway_event,
             path,

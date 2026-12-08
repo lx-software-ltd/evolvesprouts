@@ -5,10 +5,11 @@ info:
   description: |
     Token routes. Send `Authorization: Bearer` with a hashed API token.
     `admin` tokens may write. `user` tokens are GET only.
-    Website guides under `/v1/partner/guides` list and retrieve the public
-    `guide` assets tagged `client_document`. An admin token can add one.
-    Create forces that type, public visibility, and the client tag, then
-    returns a presigned upload URL. Customer billing under
+    Website guides under `/v1/partner/guides` list and retrieve public
+    `guide` assets tagged `client_document`. The public website library is
+    wider: it also shows video, pdf, and document assets with that tag.
+    An admin token can add a guide, upload the file, then publish it.
+    The creating token can delete that guide. Customer billing under
     `/v1/partner/billing` uses the same request and response bodies as
     `/v1/admin/billing`, and only an admin token with `billing_enabled` may
     call it. Writes require an `Idempotency-Key` header. CSV export, payment
@@ -1828,10 +1829,11 @@ paths:
       operationId: getV1PartnerGuides
       summary: List website guides (token API)
       description: >
-        Public `guide` assets tagged `client_document`, the same rows the
-        public website library reads from `GET /v1/assets/free`. `user` and
+        Public `guide` assets tagged `client_document`. This is the guide
+        slice of the public library. `GET /v1/assets/free` also returns
+        public video, pdf, and document assets with that tag. `user` and
         `admin` tokens may call this route. Optional `language` matches
-        `content_language`.
+        `content_language`. Unpublished guides are omitted.
       security:
         - ApiTokenAuth: []
       parameters:
@@ -1873,11 +1875,14 @@ paths:
       operationId: postV1PartnerGuides
       summary: Add a website guide (token API)
       description: >
-        Admin tokens only. Creates a public guide tagged `client_document`
-        and returns a presigned PUT for the file. `asset_type`, `visibility`,
-        and `client_tag` are set by the server. Upload the file to `upload_url`
-        with `upload_method` and `upload_headers` before the link expires.
-        A duplicate `resource_key` returns 409.
+        Admin tokens only. Creates a restricted guide and returns a presigned
+        PUT. The guide is not on the website until
+        `POST /v1/partner/guides/{id}/publish` after the file upload.
+        `asset_type` is `guide` and `visibility` stays `restricted`.
+        `resource_key` is required because the website download action uses it.
+        `content_type` must be a PDF, image, or video type, or it is omitted
+        and stored as `application/pdf`. `image/svg+xml` and `text/html` are
+        rejected. A duplicate `resource_key` returns 409.
       security:
         - ApiTokenAuth: []
       requestBody:
@@ -1888,7 +1893,7 @@ paths:
               $ref: "#/components/schemas/CreatePartnerGuideRequest"
       responses:
         "201":
-          description: Guide created. Upload the file to the presigned URL.
+          description: Restricted guide created. Upload the file, then publish.
           content:
             application/json:
               schema:
@@ -1951,6 +1956,75 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteV1PartnerGuidesById
+      summary: Delete a guide created by this token
+      description: >
+        Admin tokens only. Deletes a guide whose `created_by` is this token,
+        whether or not it has been published. Other assets return 404.
+      security:
+        - ApiTokenAuth: []
+      responses:
+        "204":
+          description: Guide deleted.
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/partner/guides/{id}/publish:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: postV1PartnerGuidesByIdPublish
+      summary: Publish an uploaded guide (token API)
+      description: >
+        Admin tokens only. The guide must have been created by this token,
+        and the uploaded object must already be in storage. Publishing sets
+        public visibility, links `client_document`, and seeds the share-link
+        allowlist. Until then the guide is absent from the website library.
+        A missing upload returns 409.
+      security:
+        - ApiTokenAuth: []
+      responses:
+        "200":
+          description: Guide is on the website.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - asset
+                properties:
+                  asset:
+                    $ref: "#/components/schemas/PartnerGuide"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The file is missing or its type is not allowed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/partner/billing/payments:
     get:
@@ -2926,10 +3000,8 @@ components:
         - id
         - title
         - asset_type
-        - s3_key
         - file_name
         - visibility
-        - tags
       properties:
         id:
           type: string
@@ -2942,13 +3014,14 @@ components:
         asset_type:
           type: string
           enum: [guide]
-        s3_key:
-          type: string
         file_name:
           type: string
         resource_key:
           type: string
           nullable: true
+          description: >
+            Present on guides created through this API. Older library rows
+            may omit it, and the website then shows no download action.
         content_type:
           type: string
           nullable: true
@@ -2958,24 +3031,9 @@ components:
           enum: [en, zh-CN, zh-HK]
         visibility:
           type: string
-          enum: [public]
-        tags:
-          type: array
-          items:
-            type: object
-            required: [id, name]
-            properties:
-              id:
-                type: string
-                format: uuid
-              name:
-                type: string
-              color:
-                type: string
-                nullable: true
-        created_by:
-          type: string
-          nullable: true
+          enum: [public, restricted]
+          description: >
+            `restricted` on create. `public` after publish.
         created_at:
           type: string
           format: date-time
@@ -3002,6 +3060,7 @@ components:
       required:
         - title
         - file_name
+        - resource_key
       properties:
         title:
           type: string
@@ -3015,13 +3074,25 @@ components:
           maxLength: 255
         resource_key:
           type: string
-          nullable: true
           maxLength: 200
-          description: Stored as a lowercase slug of at most 64 characters.
+          description: >
+            Required. The website library shows a download action only when
+            this is set. Stored as a lowercase slug of at most 64 characters.
         content_type:
           type: string
           nullable: true
-          maxLength: 127
+          enum:
+            - application/pdf
+            - image/gif
+            - image/jpeg
+            - image/png
+            - image/webp
+            - video/mp4
+            - video/quicktime
+            - video/webm
+          description: >
+            Omitted values are stored as application/pdf. SVG and HTML are
+            not accepted.
         content_language:
           type: string
           nullable: true

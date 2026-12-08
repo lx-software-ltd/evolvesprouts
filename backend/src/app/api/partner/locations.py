@@ -27,7 +27,7 @@ from app.exceptions import NotFoundError
 from app.utils import json_response, method_not_allowed, not_found
 
 
-def handle_public_locations_request(
+def handle_partner_locations_request(
     event: Mapping[str, Any],
     method: str,
     path: str,

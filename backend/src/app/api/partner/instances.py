@@ -22,7 +22,7 @@ from app.api.admin_service_instances import (
 from app.utils import method_not_allowed, not_found
 
 
-def handle_public_service_instances_request(
+def handle_partner_service_instances_request(
     event: Mapping[str, Any],
     method: str,
     path: str,

@@ -34,7 +34,7 @@ from app.exceptions import NotFoundError
 from app.utils import json_response, method_not_allowed, not_found
 
 
-def handle_public_organizations_request(
+def handle_partner_organizations_request(
     event: Mapping[str, Any],
     method: str,
     path: str,

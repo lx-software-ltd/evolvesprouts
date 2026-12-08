@@ -45,7 +45,7 @@ def test_public_nested_instances_user_cannot_write(
     )
     event = _token_event(api_gateway_event, path, scope="user", method=method)
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        pservices.handle_public_services_request(event, method, path)
+        pservices.handle_partner_services_request(event, method, path)
 
 
 def test_public_nested_instances_list_and_create(
@@ -69,10 +69,10 @@ def test_public_nested_instances_list_and_create(
     monkeypatch.setattr(pinstances, "_create_instance", _create)
     path = f"/v1/partner/services/{service_id}/instances"
 
-    list_response = pservices.handle_public_services_request(
+    list_response = pservices.handle_partner_services_request(
         _token_event(api_gateway_event, path), "GET", path
     )
-    create_response = pservices.handle_public_services_request(
+    create_response = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             path,
@@ -135,10 +135,10 @@ def test_public_nested_instances_get_put_delete(
     monkeypatch.setattr(pinstances, "_delete_instance", _delete)
     path = f"/v1/partner/services/{service_id}/instances/{instance_id}"
 
-    get_response = pservices.handle_public_services_request(
+    get_response = pservices.handle_partner_services_request(
         _token_event(api_gateway_event, path), "GET", path
     )
-    put_response = pservices.handle_public_services_request(
+    put_response = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             path,
@@ -149,7 +149,7 @@ def test_public_nested_instances_get_put_delete(
         "PUT",
         path,
     )
-    delete_response = pservices.handle_public_services_request(
+    delete_response = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             path,
@@ -177,7 +177,7 @@ def test_public_nested_instances_does_not_expose_enrollments(
     service_id = uuid4()
     instance_id = uuid4()
     path = f"/v1/partner/services/{service_id}/instances/{instance_id}/enrollments"
-    response = pservices.handle_public_services_request(
+    response = pservices.handle_partner_services_request(
         _token_event(api_gateway_event, path, scope="admin"),
         "GET",
         path,

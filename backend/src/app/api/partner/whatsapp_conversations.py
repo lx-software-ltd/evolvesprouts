@@ -33,7 +33,7 @@ _ANONYMOUS_DISPLAY_NAME = "WhatsApp contact"
 _FALLBACK_NAME_RE = re.compile(r"^WhatsApp\s+\d{4}$", re.IGNORECASE)
 
 
-def handle_public_whatsapp_request(
+def handle_partner_whatsapp_request(
     event: Mapping[str, Any],
     method: str,
     path: str,

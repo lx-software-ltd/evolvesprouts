@@ -317,10 +317,13 @@ distinct from the browser-visible website `x-api-key`.
   discount-code usage summary, location delete, and Mailchimp sync jobs stay
   on Cognito admin routes.
 - Website guides are on `/v1/partner/guides`. List and get return public
-  `guide` assets tagged `client_document`. An admin token can add one. The
-  server sets that type, public visibility, and the client tag, then returns
-  a presigned upload URL. Other asset types, grants, share-link changes, and
-  deletes stay on Cognito admin asset routes. The audit actor is `api-key:<id>`.
+  `guide` assets tagged `client_document`, which is the guide slice of the
+  public library. An admin token creates a restricted guide, uploads a PDF,
+  image, or video, then publishes it. Publish checks the stored object
+  before the guide becomes public and client-tagged. The creating token can
+  delete that guide. Other asset types, grants, share-link changes, and
+  deletes of assets the token did not create stay on Cognito admin routes.
+  The audit actor is `api-key:<id>`.
 - Customer billing is on `/v1/partner/billing` with the admin billing payloads,
   and only when the token is `admin` and `billing_enabled` is true. That token
   can draft, issue, email, void, and delete draft invoices, record refunds and

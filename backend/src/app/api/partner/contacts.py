@@ -51,7 +51,7 @@ from app.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
-def handle_public_contacts_request(
+def handle_partner_contacts_request(
     event: Mapping[str, Any],
     method: str,
     path: str,

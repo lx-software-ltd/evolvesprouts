@@ -34,7 +34,7 @@ def _token_event(
 def test_public_organizations_requires_token(api_gateway_event: Any) -> None:
     event = api_gateway_event(method="GET", path="/v1/partner/organizations")
     with pytest.raises(AuthenticationError):
-        porgs.handle_public_organizations_request(
+        porgs.handle_partner_organizations_request(
             event, "GET", "/v1/partner/organizations"
         )
 
@@ -51,7 +51,7 @@ def test_public_organizations_user_cannot_write(
     )
     event = _token_event(api_gateway_event, path, scope="user", method=method)
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        porgs.handle_public_organizations_request(event, method, path)
+        porgs.handle_partner_organizations_request(event, method, path)
 
 
 def test_public_organizations_admin_create_uses_token_actor(
@@ -66,7 +66,7 @@ def test_public_organizations_admin_create_uses_token_actor(
         return {"statusCode": 201, "body": "{}"}
 
     monkeypatch.setattr(porgs, "create_organization", _create)
-    response = porgs.handle_public_organizations_request(
+    response = porgs.handle_partner_organizations_request(
         _token_event(
             api_gateway_event,
             "/v1/partner/organizations",
@@ -106,6 +106,6 @@ def test_public_organizations_get_missing_raises(
     monkeypatch.setattr(porgs, "get_engine", lambda: object())
     path = f"/v1/partner/organizations/{org_id}"
     with pytest.raises(NotFoundError):
-        porgs.handle_public_organizations_request(
+        porgs.handle_partner_organizations_request(
             _token_event(api_gateway_event, path), "GET", path
         )

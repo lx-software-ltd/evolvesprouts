@@ -44,7 +44,7 @@ class _FakeSessionCM:
 def test_public_whatsapp_requires_token(api_gateway_event: Any) -> None:
     event = api_gateway_event(method="GET", path="/v1/partner/whatsapp/conversations")
     with pytest.raises(AuthenticationError):
-        pwa.handle_public_whatsapp_request(
+        pwa.handle_partner_whatsapp_request(
             event, "GET", "/v1/partner/whatsapp/conversations"
         )
 
@@ -57,7 +57,7 @@ def test_public_whatsapp_user_cannot_write(api_gateway_event: Any) -> None:
         method="POST",
     )
     with pytest.raises(AuthorizationError):
-        pwa.handle_public_whatsapp_request(
+        pwa.handle_partner_whatsapp_request(
             event, "POST", "/v1/partner/whatsapp/conversations"
         )
 
@@ -105,7 +105,7 @@ def test_public_whatsapp_lists_without_phone_fields(
     monkeypatch.setattr(pwa, "Session", lambda _e: _FakeSessionCM())
     monkeypatch.setattr(pwa, "get_engine", lambda: object())
 
-    response = pwa.handle_public_whatsapp_request(
+    response = pwa.handle_partner_whatsapp_request(
         _token_event(api_gateway_event, "/v1/partner/whatsapp/conversations"),
         "GET",
         "/v1/partner/whatsapp/conversations",
@@ -156,7 +156,7 @@ def test_public_whatsapp_messages_omit_wa_ids(
     monkeypatch.setattr(pwa, "get_engine", lambda: object())
 
     path = f"/v1/partner/whatsapp/conversations/{conversation_id}/messages"
-    response = pwa.handle_public_whatsapp_request(
+    response = pwa.handle_partner_whatsapp_request(
         _token_event(api_gateway_event, path, scope="admin"),
         "GET",
         path,
