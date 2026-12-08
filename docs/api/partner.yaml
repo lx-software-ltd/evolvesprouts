@@ -1,15 +1,18 @@
 openapi: 3.0.3
 info:
   title: Partner API
-  version: 0.10.0
+  version: 0.11.0
   description: |
     Token routes. Send `Authorization: Bearer` with a hashed API token.
     `admin` tokens may write. `user` tokens are GET only.
-    Customer billing under `/v1/partner/billing` uses the same request and
-    response bodies as `/v1/admin/billing`, and only an admin token with
-    `billing_enabled` may call it. Writes require an `Idempotency-Key` header.
-    CSV export, payment delete, and the dashboard bill-to lookup stay on the
-    Cognito admin routes.
+    Website guides under `/v1/partner/guides` list and retrieve the public
+    `guide` assets tagged `client_document`. An admin token can add one.
+    Create forces that type, public visibility, and the client tag, then
+    returns a presigned upload URL. Customer billing under
+    `/v1/partner/billing` uses the same request and response bodies as
+    `/v1/admin/billing`, and only an admin token with `billing_enabled` may
+    call it. Writes require an `Idempotency-Key` header. CSV export, payment
+    delete, and the dashboard bill-to lookup stay on the Cognito admin routes.
 
 servers:
   - url: https://api.evolvesprouts.com
@@ -1820,6 +1823,135 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /v1/partner/guides:
+    get:
+      operationId: getV1PartnerGuides
+      summary: List website guides (token API)
+      description: >
+        Public `guide` assets tagged `client_document`, the same rows the
+        public website library reads from `GET /v1/assets/free`. `user` and
+        `admin` tokens may call this route. Optional `language` matches
+        `content_language`.
+      security:
+        - ApiTokenAuth: []
+      parameters:
+        - name: language
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Website guides.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartnerGuideListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postV1PartnerGuides
+      summary: Add a website guide (token API)
+      description: >
+        Admin tokens only. Creates a public guide tagged `client_document`
+        and returns a presigned PUT for the file. `asset_type`, `visibility`,
+        and `client_tag` are set by the server. Upload the file to `upload_url`
+        with `upload_method` and `upload_headers` before the link expires.
+        A duplicate `resource_key` returns 409.
+      security:
+        - ApiTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePartnerGuideRequest"
+      responses:
+        "201":
+          description: Guide created. Upload the file to the presigned URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatePartnerGuideResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: resource_key is already used by another asset.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/partner/guides/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getV1PartnerGuidesById
+      summary: Get a website guide (token API)
+      description: >
+        Returns one public `guide` tagged `client_document`. Other assets,
+        including restricted files and non-guide types, return 404. `user`
+        and `admin` tokens may call this route.
+      security:
+        - ApiTokenAuth: []
+      responses:
+        "200":
+          description: Website guide.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - asset
+                properties:
+                  asset:
+                    $ref: "#/components/schemas/PartnerGuide"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /v1/partner/billing/payments:
     get:
       operationId: getV1PartnerBillingPayments
@@ -2788,6 +2920,135 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    PartnerGuide:
+      type: object
+      required:
+        - id
+        - title
+        - asset_type
+        - s3_key
+        - file_name
+        - visibility
+        - tags
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        asset_type:
+          type: string
+          enum: [guide]
+        s3_key:
+          type: string
+        file_name:
+          type: string
+        resource_key:
+          type: string
+          nullable: true
+        content_type:
+          type: string
+          nullable: true
+        content_language:
+          type: string
+          nullable: true
+          enum: [en, zh-CN, zh-HK]
+        visibility:
+          type: string
+          enum: [public]
+        tags:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              color:
+                type: string
+                nullable: true
+        created_by:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+    PartnerGuideListResponse:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PartnerGuide"
+        next_cursor:
+          type: string
+          nullable: true
+    CreatePartnerGuideRequest:
+      type: object
+      required:
+        - title
+        - file_name
+      properties:
+        title:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+          maxLength: 5000
+        file_name:
+          type: string
+          maxLength: 255
+        resource_key:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: Stored as a lowercase slug of at most 64 characters.
+        content_type:
+          type: string
+          nullable: true
+          maxLength: 127
+        content_language:
+          type: string
+          nullable: true
+          enum: [en, zh-CN, zh-HK]
+    CreatePartnerGuideResponse:
+      type: object
+      required:
+        - asset
+        - upload_url
+        - upload_method
+        - upload_headers
+        - expires_at
+      properties:
+        asset:
+          $ref: "#/components/schemas/PartnerGuide"
+        upload_url:
+          type: string
+          format: uri
+        upload_method:
+          type: string
+        upload_headers:
+          type: object
+          additionalProperties:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
     PublicAsset:
       type: object
       required:

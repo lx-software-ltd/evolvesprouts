@@ -50,6 +50,7 @@ from app.api.partner.billing import handle_partner_billing_request
 from app.api.partner.contacts import handle_public_contacts_request
 from app.api.partner.families import handle_public_families_request
 from app.api.partner.geographic_areas import handle_public_geographic_areas_request
+from app.api.partner.guides import handle_partner_guides_request
 from app.api.partner.locations import handle_public_locations_request
 from app.api.partner.meta_conversations import handle_public_meta_request
 from app.api.partner.organizations import handle_public_organizations_request
@@ -189,6 +190,7 @@ _CANONICAL_ROUTES: tuple[
         handle_public_meta_request,
     ),
     ("/v1/partner/billing", False, handle_partner_billing_request),
+    ("/v1/partner/guides", False, handle_partner_guides_request),
     ("/v1/partner/contacts", False, handle_public_contacts_request),
     ("/v1/partner/families", False, handle_public_families_request),
     ("/v1/partner/services", False, handle_public_services_request),

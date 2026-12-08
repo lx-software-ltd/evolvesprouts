@@ -122,6 +122,11 @@ their primary responsibilities.
   `/v1/partner/services/{id}/instances` plus `{id}/instances/{instance_id}`
   (hashed `Authorization: Bearer`; nested the same way as `/v1/admin/services/...`;
   enrollments are not exposed),
+  `/v1/partner/guides` and `/v1/partner/guides/{id}` (hashed `Authorization: Bearer`;
+  `user` and `admin` tokens list and get public `guide` assets tagged
+  `client_document`; `admin` tokens create one, forcing that type, public
+  visibility, and the client tag, and receive the presigned upload URL; the
+  audit actor is `api-key:<id>`),
   `/v1/partner/billing/*` (hashed `Authorization: Bearer`; admin token with
   `billing_enabled` only, including GET; payloads match `/v1/admin/billing` for
   invoices, payments, allocations, and recent enrollments for invoicing; writes
