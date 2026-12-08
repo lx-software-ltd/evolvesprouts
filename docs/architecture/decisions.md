@@ -1054,8 +1054,13 @@ geographic-area reads, and services under `/v1/partner/families`,
 route nesting match the corresponding admin contracts; family/organisation
 purchased-service labels, instance enrollments, cover-image upload,
 discount-code usage summary, and location delete stay on Cognito admin
-routes). Mailchimp jobs stay on Cognito admin routes. Admins create and
-revoke tokens from Audit → API keys.
+routes). Mailchimp jobs stay on Cognito admin routes. Customer billing uses
+the same scopes at `/v1/partner/billing`: list and get invoices and payments,
+invoice PDF, recent enrollments for invoicing, draft, issue, email, void,
+draft delete, manual payments, confirm, and allocations. CSV export, payment
+delete, and the dashboard bill-to lookup stay on Cognito admin routes. The
+audit actor is `api-key:<id>`. Admins create and revoke tokens from Audit →
+API keys.
 
 **Why:**
 - Matches the Siutindei hashed-key pattern without colliding with the

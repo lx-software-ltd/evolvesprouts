@@ -316,6 +316,12 @@ distinct from the browser-visible website `x-api-key`.
   purchased-service labels, instance enrollments, cover-image upload,
   discount-code usage summary, location delete, and Mailchimp sync jobs stay
   on Cognito admin routes.
+- Customer billing is on `/v1/partner/billing` with the admin billing payloads.
+  `admin` tokens draft, issue, email, void, and delete draft invoices, record
+  and confirm payments, update manual inbound rows, and allocate succeeded
+  payments. `user` tokens are GET-only. CSV export, payment delete, and the
+  dashboard bill-to lookup stay on Cognito admin routes. Audit rows and
+  `confirmed_by` use `api-key:<id>`.
 
 ### Public WWW API key model
 

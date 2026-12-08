@@ -910,6 +910,9 @@ Migration `0055_customer_billing_ar` introduces:
 `currency`, and cursor pagination (`cursor`, `limit`). Summary and detail payloads include
 `amountAllocated`, `balanceDue`, `paidAt`, and `isPaid` (derived; lifecycle `status` stays draft/issued/void).
 `GET /v1/admin/billing/invoices/{id}` returns the invoice with line items (for example allocation line UUIDs).
+The same invoice, payment, allocation, and recent-enrollment routes are on
+`/v1/partner/billing` for hashed API tokens (`admin` scope writes, `user` scope GET).
+CSV export, payment delete, and the dashboard bill-to lookup stay on `/v1/admin/billing`.
 
 Issuing a **positive-total** invoice (`POST /v1/admin/billing/invoices/{id}/issue`) also
 inserts one pending inbound `customer_payments` row for the uncovered remainder and the invoice

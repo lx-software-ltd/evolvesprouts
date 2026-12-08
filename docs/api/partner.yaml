@@ -1,10 +1,13 @@
 openapi: 3.0.3
 info:
   title: Partner API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     Token routes. Send `Authorization: Bearer` with a hashed API token.
     `admin` tokens may write. `user` tokens are GET only.
+    Customer billing under `/v1/partner/billing` uses the same request and
+    response bodies as `/v1/admin/billing`. CSV export, payment delete, and
+    the dashboard bill-to lookup stay on the Cognito admin routes.
 
 servers:
   - url: https://api.evolvesprouts.com
@@ -1815,6 +1818,778 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /v1/partner/billing/payments:
+    get:
+      operationId: getV1PartnerBillingPayments
+      summary: List customer payments (token API)
+      description: >
+        Same cursor-paginated list as `GET /v1/admin/billing/payments`.
+        `user` and `admin` tokens may call this route.
+      security:
+        - ApiTokenAuth: []
+      parameters:
+        - name: invoice_id
+          in: query
+          required: false
+          description: When set, return only payments that have at least one allocation to this invoice.
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from a prior `next_cursor` value.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        "200":
+          description: Payment rows.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CustomerPaymentSummary"
+                  next_cursor:
+                    type: string
+                    nullable: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postV1PartnerBillingPayments
+      summary: Create customer payment row (token API)
+      description: >
+        `admin` tokens only. Creates either an outbound refund
+        (`direction: refund` + `originalPaymentId`) or a manual inbound payment
+        (`direction: inbound`; `enrollmentId` is optional). Succeeded inbound
+        payments follow the same receipt generation path as payment confirm.
+        The audit actor is `api-key:<id>`.
+      security:
+        - ApiTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/CreateCustomerRefundRequest"
+                - $ref: "#/components/schemas/CreateManualInboundCustomerPaymentRequest"
+              discriminator:
+                propertyName: direction
+                mapping:
+                  refund: "#/components/schemas/CreateCustomerRefundRequest"
+                  inbound: "#/components/schemas/CreateManualInboundCustomerPaymentRequest"
+      responses:
+        "201":
+          description: Refund or inbound payment created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment:
+                    $ref: "#/components/schemas/CustomerPaymentSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: >
+            Duplicate manual inbound payment for the same enrollment and external reference.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/partner/billing/payments/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getV1PartnerBillingPaymentsById
+      summary: Get customer payment with unapplied balance (token API)
+      description: >
+        Same payment detail as `GET /v1/admin/billing/payments/{id}`, including
+        `allocationInvoices` and `unappliedAmount`.
+      security:
+        - ApiTokenAuth: []
+      responses:
+        "200":
+          description: Payment detail.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CustomerPaymentSummary"
+                  - type: object
+                    properties:
+                      allocationInvoices:
+                        type: array
+                        description: Distinct invoices this payment is allocated to (newest invoice first).
+                        items:
+                          $ref: "#/components/schemas/CustomerPaymentAllocationInvoice"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchV1PartnerBillingPaymentsById
+      summary: Update manual inbound customer payment (token API)
+      description: >
+        `admin` tokens only. Same rules as
+        `PATCH /v1/admin/billing/payments/{id}`: manual inbound rows without a
+        Stripe PaymentIntent, enrollment immutable, succeeded rows allow method
+        and external reference only.
+      security:
+        - ApiTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateManualInboundCustomerPaymentRequest"
+      responses:
+        "200":
+          description: Updated payment.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment:
+                    $ref: "#/components/schemas/CustomerPaymentSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Duplicate manual inbound payment for the same enrollment and external reference.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/partner/billing/payments/{id}/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: postV1PartnerBillingPaymentsByIdConfirm
+      summary: Confirm pending inbound payment (token API)
+      description: >
+        `admin` tokens only. Same transition as
+        `POST /v1/admin/billing/payments/{id}/confirm`: pending becomes
+        succeeded, `confirmed_by` is `api-key:<id>`, and a receipt is generated
+        when applicable. With `ENROLLMENT_AUTO_INVOICE` off, this does not
+        allocate the payment. Call `POST /v1/partner/billing/allocations` to
+        settle the invoice.
+      security:
+        - ApiTokenAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                externalReference:
+                  type: string
+      responses:
+        "200":
+          description: Payment confirmed and receipt generated when applicable.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment:
+                    $ref: "#/components/schemas/CustomerPaymentSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/partner/billing/enrollments/recent-for-invoicing:
+    get:
+      operationId: getV1PartnerBillingEnrollmentsRecentForInvoicing
+      summary: List recent enrollments for draft invoice picker (token API)
+      description: >
+        Same picker as `GET /v1/admin/billing/enrollments/recent-for-invoicing`:
+        non-cancelled enrollments with `enrolled_at` within the last 730 days.
+        `user` and `admin` tokens may call this route. Enrollment create and
+        update stay on Cognito admin routes.
+      security:
+        - ApiTokenAuth: []
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 500
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive partial match across enrollment id, instance title/cohort, contacts, family/org names, and tier name.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Enrollment rows for invoicing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - truncated
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BillingEnrollmentPickerRow"
+                  truncated:
+                    type: boolean
+                  next_cursor:
+                    type: string
+                    nullable: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /v1/partner/billing/invoices:
+    get:
+      operationId: getV1PartnerBillingInvoices
+      summary: List customer invoices (token API)
+      description: >
+        Same filters and summary fields as `GET /v1/admin/billing/invoices`,
+        including `amountAllocated`, `balanceDue`, `paidAt`, and `isPaid`.
+        Lifecycle `status` stays `draft`, `issued`, or `void`. `user` and
+        `admin` tokens may call this route.
+      security:
+        - ApiTokenAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [draft, issued, void]
+        - name: settlement
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, partially_paid, paid, no_charge, not_completed]
+        - name: currency
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 3
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: contact_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: family_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: organization_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        "200":
+          description: Invoice summaries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CustomerInvoiceSummary"
+                  next_cursor:
+                    type: string
+                    nullable: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postV1PartnerBillingInvoices
+      summary: Create draft customer invoice (token API)
+      description: >
+        `admin` tokens only. Same body as `POST /v1/admin/billing/invoices`:
+        `draftKind` `enrollment_merge` with `enrollmentIds`, or
+        `customized_manual` with `billTo`, `currency`, and `lines`.
+      security:
+        - ApiTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/CreateDraftInvoiceRequest"
+                - $ref: "#/components/schemas/CreateCustomizedDraftInvoiceRequest"
+              discriminator:
+                propertyName: draftKind
+                mapping:
+                  enrollment_merge: "#/components/schemas/CreateDraftInvoiceRequest"
+                  customized_manual: "#/components/schemas/CreateCustomizedDraftInvoiceRequest"
+      responses:
+        "201":
+          description: Draft invoice created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoiceId:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum: [draft]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /v1/partner/billing/invoices/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getV1PartnerBillingInvoicesById
+      summary: Get customer invoice with lines (token API)
+      security:
+        - ApiTokenAuth: []
+      responses:
+        "200":
+          description: Invoice detail including line items.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - invoice
+                properties:
+                  invoice:
+                    $ref: "#/components/schemas/CustomerInvoiceDetail"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteV1PartnerBillingInvoicesById
+      summary: Delete draft customer invoice (token API)
+      description: >
+        `admin` tokens only. Permanently deletes a `draft` invoice and its
+        lines. Issued and void invoices, and drafts with payment allocations,
+        are rejected.
+      security:
+        - ApiTokenAuth: []
+      responses:
+        "200":
+          description: Invoice deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - invoiceId
+                  - deleted
+                properties:
+                  invoiceId:
+                    type: string
+                    format: uuid
+                  deleted:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/partner/billing/invoices/{id}/pdf:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getV1PartnerBillingInvoicesByIdPdf
+      summary: Get time-limited URL to open invoice PDF (token API)
+      description: >
+        Same signed download as `GET /v1/admin/billing/invoices/{id}/pdf`.
+        `user` and `admin` tokens may call this route.
+      security:
+        - ApiTokenAuth: []
+      responses:
+        "200":
+          description: Signed download URL and expiry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - downloadUrl
+                  - expiresAt
+                properties:
+                  downloadUrl:
+                    type: string
+                    format: uri
+                  expiresAt:
+                    type: string
+                    format: date-time
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/partner/billing/invoices/{id}/issue:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: postV1PartnerBillingInvoicesByIdIssue
+      summary: Issue invoice (token API)
+      description: >
+        `admin` tokens only. Same issue step as
+        `POST /v1/admin/billing/invoices/{id}/issue`: assigns the number,
+        renders the PDF, and creates one pending inbound payment for a
+        positive uncovered total. The payment is not allocated at issue time.
+        `enrollment_id` is set only when the invoice has exactly one
+        enrollment line.
+      security:
+        - ApiTokenAuth: []
+      responses:
+        "200":
+          description: Invoice issued.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoiceId:
+                    type: string
+                    format: uuid
+                  invoiceNumber:
+                    type: string
+                  issuedPdfSha256:
+                    type: string
+                    nullable: true
+                  paymentId:
+                    type: string
+                    format: uuid
+                    nullable: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/partner/billing/invoices/{id}/void:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: postV1PartnerBillingInvoicesByIdVoid
+      summary: Void issued invoice (token API)
+      description: >
+        `admin` tokens only. Voids an issued invoice. Draft invoices are
+        deleted instead. Already-void invoices are rejected.
+      security:
+        - ApiTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Invoice voided.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoiceId:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum: [void]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/partner/billing/invoices/{id}/email:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: postV1PartnerBillingInvoicesByIdEmail
+      summary: Email issued invoice PDF (token API)
+      description: >
+        `admin` tokens only. Same send path as
+        `POST /v1/admin/billing/invoices/{id}/email`. `toEmail` accepts one
+        address or a comma-separated list.
+      security:
+        - ApiTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - toEmail
+              properties:
+                toEmail:
+                  type: string
+                  description: >
+                    Recipient email address(es). Multiple addresses may be given as a
+                    comma-separated list (optional semicolons are treated like commas).
+                  example: "billing@example.com, accounts@example.com"
+      responses:
+        "200":
+          description: Email sent (best-effort).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/partner/billing/allocations:
+    post:
+      operationId: postV1PartnerBillingAllocations
+      summary: Allocate payment amount to invoice (token API)
+      description: >
+        `admin` tokens only. Same body as `POST /v1/admin/billing/allocations`.
+        The payment must already be succeeded. Settlement (`balanceDue`,
+        `paidAt`, `isPaid`) is recomputed in this call. While
+        `ENROLLMENT_AUTO_INVOICE` is off, this is the step that marks an
+        issued invoice paid after confirm.
+      security:
+        - ApiTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentAllocationRequest"
+      responses:
+        "201":
+          description: Allocation created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  allocationId:
+                    type: string
+                    format: uuid
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Missing or invalid API token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -4895,3 +5670,563 @@ components:
           type: string
           format: uuid
           description: Existing customer payment row when `duplicateStripePaymentIntent` is true.
+    CustomerPaymentAllocationInvoice:
+      type: object
+      properties:
+        invoiceId:
+          type: string
+          format: uuid
+        invoiceNumber:
+          type: string
+          nullable: true
+    CustomerPaymentSummary:
+      type: object
+      required:
+        - orphanPaymentDeletable
+        - party
+        - unappliedAmount
+      properties:
+        id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum: [inbound, refund]
+        status:
+          type: string
+          enum: [pending, succeeded, failed]
+        method:
+          type: string
+        amount:
+          type: string
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        originalPaymentId:
+          type: string
+          format: uuid
+          nullable: true
+        stripePaymentIntentId:
+          type: string
+          nullable: true
+        stripeRefundId:
+          type: string
+          nullable: true
+        enrollmentId:
+          type: string
+          format: uuid
+          nullable: true
+        contactId:
+          type: string
+          format: uuid
+          nullable: true
+        externalReference:
+          type: string
+          nullable: true
+          description: Bank reference or external id when set on the payment row.
+        party:
+          type: string
+          description: >
+            Bill-to party display label from the linked enrollment when present;
+            otherwise the linked contact display name, or an em dash when unknown.
+        unappliedAmount:
+          type: string
+          description: >
+            Remaining payment amount not allocated to invoices (payment currency).
+            Included on all CustomerPaymentSummary responses (list, detail, create, confirm, patch).
+        orphanPaymentDeletable:
+          type: boolean
+          description: >
+            True when the admin payment-delete rule would allow this row. Partner routes do not expose payment delete.
+            Pending inbound payments qualify even when linked to an active enrollment.
+            Free or zero-amount payments qualify only when the enrollment is unlinked
+            or cancelled. Allocations, a receipt, or refund children always block delete.
+        succeededAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    CustomerInvoiceLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        invoiceId:
+          type: string
+          format: uuid
+        enrollmentId:
+          oneOf:
+            - type: string
+              format: uuid
+            - type: "null"
+          description: Present when the line is tied to an enrollment; null for customized invoice lines.
+        lineOrder:
+          type: integer
+        description:
+          type: string
+        quantity:
+          type: string
+        unitAmount:
+          type: string
+        lineTotal:
+          type: string
+        discountAmount:
+          type: string
+          nullable: true
+        taxRate:
+          type: string
+          nullable: true
+        taxAmount:
+          type: string
+          nullable: true
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CustomerInvoiceSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [draft, issued, void]
+        invoiceNumber:
+          type: string
+          nullable: true
+        invoiceSequence:
+          type: integer
+          nullable: true
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        subtotal:
+          type: string
+        taxTotal:
+          type: string
+        total:
+          type: string
+        amountAllocated:
+          type: string
+          description: Sum of payment_allocations for this invoice in the invoice currency (cached).
+        balanceDue:
+          type: string
+          description: max(total - amount_allocated, 0) in invoice currency (cached).
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Time the issued invoice became fully settled (best-effort on historical backfill).
+        isPaid:
+          type: boolean
+          description: True when status is issued, total > 0, and balance_due is zero.
+        billToKind:
+          type: string
+          enum: [contact, family, organization]
+        billToContactId:
+          type: string
+          format: uuid
+          nullable: true
+        billToFamilyId:
+          type: string
+          format: uuid
+          nullable: true
+        billToOrganizationId:
+          type: string
+          format: uuid
+          nullable: true
+        billToDisplayName:
+          type: string
+          nullable: true
+        billToEmail:
+          type: string
+          nullable: true
+        billToLocationText:
+          type: string
+          nullable: true
+        issuedAt:
+          type: string
+          format: date-time
+          nullable: true
+        invoiceDate:
+          type: string
+          format: date
+          nullable: true
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        voidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        issuedPdfSha256:
+          type: string
+          nullable: true
+        lineCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CustomerInvoiceDetail:
+      allOf:
+        - $ref: "#/components/schemas/CustomerInvoiceSummary"
+        - type: object
+          properties:
+            voidReason:
+              type: string
+              nullable: true
+            billToSnapshot:
+              type: object
+              nullable: true
+              additionalProperties: true
+            emailSentAt:
+              type: string
+              format: date-time
+              nullable: true
+            lines:
+              type: array
+              items:
+                $ref: "#/components/schemas/CustomerInvoiceLine"
+    CreateCustomerRefundRequest:
+      type: object
+      required:
+        - direction
+        - originalPaymentId
+        - amount
+        - currency
+      properties:
+        direction:
+          type: string
+          enum: [refund]
+        originalPaymentId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        method:
+          type: string
+        stripeRefundId:
+          type: string
+          nullable: true
+    CreateManualInboundCustomerPaymentRequest:
+      type: object
+      required:
+        - direction
+        - amount
+        - currency
+        - method
+      properties:
+        direction:
+          type: string
+          enum: [inbound]
+        enrollmentId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            Optional. Omit (or send `null`) to record a payment with no enrollment link
+            (for example to settle a customized invoice that is not linked to any
+            enrollment). When provided, currency must match the enrollment billing currency.
+        contactId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            Optional CRM contact for attribution. When `enrollmentId` is provided,
+            `contactId` is derived from the enrollment unless explicitly overridden here.
+        amount:
+          type: string
+          description: Decimal amount as string; must be non-negative.
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        method:
+          type: string
+          description: >
+            Must normalize to one of: `free`, `stripe_card`, `fps`, `bank_transfer`, `adjustment`,
+            `cash`, `cheque` (aliases such as card, wire, transfer, check are accepted). Stored
+            values follow the same canonical set (for example `bank_transfer`, `fps`,
+            `stripe_card`, `cash`, `free`). Zero amounts are coerced to `free` and `succeeded`.
+          minLength: 1
+          maxLength: 64
+        status:
+          type: string
+          enum: [pending, succeeded]
+          default: pending
+          description: >
+            `pending` for funds not yet cleared; `succeeded` when funds are received (receipt
+            generation follows server rules). Zero amounts are always stored as succeeded `free`.
+        externalReference:
+          type: string
+          nullable: true
+          description: Optional bank reference or external id stored on the payment row.
+    UpdateManualInboundCustomerPaymentRequest:
+      type: object
+      required:
+        - amount
+        - currency
+        - method
+        - status
+      properties:
+        amount:
+          type: string
+          description: Decimal amount as string; must be non-negative.
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        method:
+          type: string
+          description: >
+            Same normalization rules as manual inbound create (for example `fps`, `bank_transfer`).
+          minLength: 1
+          maxLength: 64
+        status:
+          type: string
+          enum: [pending, succeeded]
+          description: >
+            Pending rows may move to succeeded (receipt generation follows server rules).
+            Succeeded rows must submit the same `status` value when updating method or reference.
+        externalReference:
+          type: string
+          nullable: true
+          description: Optional bank reference or external id stored on the payment row.
+    BillingEnrollmentPickerRow:
+      type: object
+      additionalProperties: false
+      required:
+        - enrollmentId
+        - partyDisplayName
+        - invoiceLinked
+        - currency
+        - billToMergeKey
+      properties:
+        enrollmentId:
+          type: string
+          format: uuid
+        partyDisplayName:
+          type: string
+          description: >
+            Display label for the bill-to / enrollment party. For `contact` the admin UI combines
+            this with `partyEmail` as `name · email` when both are known. For `family` or `organization`
+            this is `entity name · primary contact name` (middle dot) when both the entity and primary
+            contact names are known; otherwise the best available single label.
+        partyEmail:
+          type: string
+          format: email
+          nullable: true
+        billToKind:
+          type: string
+          enum:
+            - contact
+            - family
+            - organization
+          description: Bill-to kind for this enrollment (matches `billing_bill_to_kind`).
+        instanceTitle:
+          type: string
+          nullable: true
+          description: Trimmed instance-specific title when set.
+        parentServiceTitle:
+          type: string
+          nullable: true
+          description: Parent service template title from the instance's service (for display when `instanceTitle` is empty).
+        serviceTierName:
+          type: string
+          nullable: true
+          description: >
+            Display tier label: event ticket tier name when the enrollment has a ticket tier;
+            otherwise the parent service's `service_tier` when present.
+        instanceCohort:
+          type: string
+          nullable: true
+        amountPaid:
+          type: string
+          description: Decimal amount as string; mirrors enrollment `amount_paid`.
+          nullable: true
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        enrolledAt:
+          type: string
+          format: date-time
+          nullable: true
+        invoiceLinked:
+          type: boolean
+          description: True when linked to a draft or issued invoice line.
+        billToMergeKey:
+          type: string
+          description: Stable client-side key for matching bill-to identity across enrollments.
+    CreateDraftInvoiceRequest:
+      type: object
+      required:
+        - draftKind
+        - enrollmentIds
+      description: >
+        `draftKind` must be `enrollment_merge`. Invoice currency defaults to the shared enrollment currency
+        (all enrollments must match). Optional `currency` must equal that currency when provided.
+        Line totals default to each enrollment's `amount_paid` at draft time.
+        Optional `lineTotalsByEnrollmentId` maps enrollment UUID strings to decimal
+        amounts to override mispriced or stale `amount_paid` before issue.
+        Do not send `billTo` or `lines` with this request.
+      properties:
+        draftKind:
+          type: string
+          enum: [enrollment_merge]
+        enrollmentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+        currency:
+          type: string
+          nullable: true
+          description: Optional ISO currency code; when set must match every enrollment. Omit to derive.
+          pattern: "^[A-Z]{3}$"
+        lineTotalsByEnrollmentId:
+          type: object
+          additionalProperties:
+            type: string
+            description: Decimal amount as string
+        invoiceDate:
+          type: string
+          format: date
+          nullable: true
+          description: Optional ISO date (YYYY-MM-DD). When omitted, defaults to today in INVOICE_DISPLAY_TIMEZONE (or UTC if unset).
+    InvoiceBillToInput:
+      type: object
+      required:
+        - kind
+      description: >
+        Bill-to party for a customized draft. Supply exactly one of contactId, familyId, or organizationId
+        matching `kind`.
+      properties:
+        kind:
+          type: string
+          enum: [contact, family, organization]
+        contactId:
+          type: string
+          format: uuid
+          description: Required when kind is contact.
+        familyId:
+          type: string
+          format: uuid
+          description: Required when kind is family.
+        organizationId:
+          type: string
+          format: uuid
+          description: Required when kind is organization.
+    CustomizedInvoiceLineInput:
+      type: object
+      required:
+        - description
+        - quantity
+        - unitAmount
+      description: >
+        Line total is computed as quantity × unitAmount − discountAmount + tax.
+        Omit discount and tax fields for a simple quantity × unitAmount line.
+        Tax may be given as `taxAmount` or derived from `taxRate` × (quantity × unitAmount − discountAmount).
+      properties:
+        description:
+          type: string
+          maxLength: 500
+        quantity:
+          type: string
+          description: Decimal quantity; must be positive.
+        unitAmount:
+          type: string
+          description: Decimal unit price in invoice currency.
+        discountAmount:
+          type: string
+          nullable: true
+          description: Optional decimal discount; defaults to 0. Must not exceed quantity × unitAmount.
+        taxRate:
+          type: string
+          nullable: true
+          description: Optional decimal tax rate applied to taxable amount (quantity × unitAmount − discountAmount). Mutually exclusive with `taxAmount`.
+        taxAmount:
+          type: string
+          nullable: true
+          description: Optional explicit decimal tax amount. Mutually exclusive with `taxRate`.
+    CreateCustomizedDraftInvoiceRequest:
+      type: object
+      required:
+        - draftKind
+        - billTo
+        - currency
+        - lines
+      description: >
+        `draftKind` must be `customized_manual`. Creates a draft invoice with manually specified lines.
+        Lines are not linked to enrollments (`enrollmentId` is null on each line). At most 50 lines per request.
+        Do not send `enrollmentIds` with this request.
+      properties:
+        draftKind:
+          type: string
+          enum: [customized_manual]
+        billTo:
+          $ref: "#/components/schemas/InvoiceBillToInput"
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          pattern: "^[A-Z]{3}$"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomizedInvoiceLineInput"
+          minItems: 1
+          maxItems: 50
+        invoiceDate:
+          type: string
+          format: date
+          nullable: true
+          description: Optional ISO date (YYYY-MM-DD). When omitted, defaults to today in INVOICE_DISPLAY_TIMEZONE (or UTC if unset).
+    CreatePaymentAllocationRequest:
+      type: object
+      required:
+        - paymentId
+        - invoiceId
+        - allocatedAmount
+        - currency
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        invoiceId:
+          type: string
+          format: uuid
+        invoiceLineId:
+          type: string
+          format: uuid
+          nullable: true
+        allocatedAmount:
+          type: string
+          description: >-
+            Must be strictly positive. Zero is rejected (matches the database constraint on
+            `payment_allocations.allocated_amount`); use other billing flows for complimentary
+            or fully discounted invoices rather than a zero payment allocation row.
+        currency:
+          type: string
+          minLength: 3

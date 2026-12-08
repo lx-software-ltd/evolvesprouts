@@ -122,6 +122,11 @@ their primary responsibilities.
   `/v1/partner/services/{id}/instances` plus `{id}/instances/{instance_id}`
   (hashed `Authorization: Bearer`; nested the same way as `/v1/admin/services/...`;
   enrollments are not exposed),
+  `/v1/partner/billing/*` (hashed `Authorization: Bearer`; `user` tokens GET and
+  `admin` tokens write; payloads match `/v1/admin/billing` for invoices, payments,
+  allocations, and recent enrollments for invoicing; the audit actor is
+  `api-key:<id>`; CSV export, payment delete, and the dashboard bill-to lookup
+  stay on Cognito admin routes),
   `/v1/admin/locations/*` (including `GET /v1/admin/locations?exclude_addresses=true`
   to list service venues without family/organisation home addresses, and
   `POST /v1/admin/locations/geocode` for
