@@ -1401,6 +1401,83 @@ function assertPublicContactMergeRoute(template: Template): void {
   }
 }
 
+function assertHealthGetSuppressesOpenAccessCheck(template: Template): void {
+  const resources = template.findResources("AWS::ApiGateway::Resource") as Record<
+    string,
+    { Properties?: { PathPart?: unknown; ParentId?: unknown } }
+  >;
+
+  function resourcePath(logicalId: string, seen: Set<string>): string {
+    if (seen.has(logicalId)) {
+      throw new Error(`API Gateway resource cycle at ${logicalId}`);
+    }
+    const properties = resources[logicalId]?.Properties;
+    const part = properties?.PathPart;
+    if (typeof part !== "string") {
+      return "";
+    }
+    const nextSeen = new Set(seen);
+    nextSeen.add(logicalId);
+    const parent = properties?.ParentId;
+    const parentRef =
+      parent && typeof parent === "object" && parent !== null && "Ref" in parent
+        ? String((parent as { Ref: unknown }).Ref)
+        : "";
+    const parentPath = parentRef ? resourcePath(parentRef, nextSeen) : "";
+    return `${parentPath}/${part}`;
+  }
+
+  const healthIds = Object.keys(resources).filter(
+    (logicalId) => resourcePath(logicalId, new Set()) === "/health",
+  );
+  if (healthIds.length !== 1) {
+    throw new Error(
+      `Expected one /health resource, found ${healthIds.join(", ") || "none"}`,
+    );
+  }
+  const methods = template.findResources("AWS::ApiGateway::Method") as Record<
+    string,
+    {
+      Properties?: { HttpMethod?: unknown; ResourceId?: unknown; AuthorizationType?: unknown };
+      Metadata?: { checkov?: { skip?: unknown } };
+    }
+  >;
+  const gets = Object.values(methods).filter((method) => {
+    const properties = method.Properties;
+    const resourceId = properties?.ResourceId;
+    const ref =
+      resourceId && typeof resourceId === "object" && resourceId !== null && "Ref" in resourceId
+        ? String((resourceId as { Ref: unknown }).Ref)
+        : "";
+    return properties?.HttpMethod === "GET" && ref === healthIds[0];
+  });
+  if (gets.length !== 1) {
+    throw new Error(`Expected one GET method on /health, found ${gets.length}`);
+  }
+  if (gets[0].Properties?.AuthorizationType !== "NONE") {
+    throw new Error("GET /health must stay an open liveness probe");
+  }
+  const skipUnknown = gets[0].Metadata?.checkov?.skip;
+  if (!Array.isArray(skipUnknown)) {
+    throw new Error(
+      `GET /health: expected Metadata.checkov.skip to be an array; got ${JSON.stringify(skipUnknown)}`,
+    );
+  }
+  const matches = skipUnknown.filter(
+    (item): item is { id?: unknown; comment?: unknown } =>
+      Boolean(item) && typeof item === "object" && (item as { id?: unknown }).id === "CKV_AWS_59",
+  );
+  if (matches.length !== 1) {
+    throw new Error(
+      `GET /health: expected one CKV_AWS_59 suppression, found ${matches.length}`,
+    );
+  }
+  const comment = matches[0].comment;
+  if (typeof comment !== "string" || comment.trim().length === 0) {
+    throw new Error("GET /health: CKV_AWS_59 suppression must include a comment");
+  }
+}
+
 function main(): void {
   assertProductionApiCustomDomain();
   const app = new cdk.App();
@@ -1423,6 +1500,7 @@ function main(): void {
   assertApiTokenAuthorizerHasNoReservedConcurrency(template);
   assertApiTokenAuthorizerCachesAuthorizationHeader(template);
   assertPublicContactMergeRoute(template);
+  assertHealthGetSuppressesOpenAccessCheck(template);
   assertTokenAuthorizerCoverage(template);
   assertMailchimpWebhookInactivityAlarm(template);
   assertInboxImportHasNoReservedConcurrency(stack);

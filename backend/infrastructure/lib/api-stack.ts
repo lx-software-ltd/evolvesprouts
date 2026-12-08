@@ -3400,9 +3400,14 @@ export class ApiStack extends cdk.Stack {
 
     // Open health check. An HTTP request does not open a database.
     const health = api.root.addResource("health");
-    health.addMethod("GET", new apigateway.LambdaIntegration(healthFunction), {
+    const healthMethod = health.addMethod("GET", new apigateway.LambdaIntegration(healthFunction), {
       authorizationType: apigateway.AuthorizationType.NONE,
     });
+    addCheckovMethodSuppression(
+      healthMethod,
+      "CKV_AWS_59",
+      "Open liveness probe. HTTP GET returns status ok and does not read the database.",
+    );
 
     const v1 = api.root.addResource("v1");
 
