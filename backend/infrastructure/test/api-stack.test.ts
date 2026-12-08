@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import * as cdk from "aws-cdk-lib";
+import * as apigateway from "aws-cdk-lib/aws-apigateway";
 import { Template } from "aws-cdk-lib/assertions";
 
-import { ApiStack } from "../lib/api-stack";
+import { addCheckovMethodSuppression, ApiStack } from "../lib/api-stack";
 import { assertApiStackInvariants } from "./stack-invariants.test";
 
 // The REST API is regional, so its custom-domain certificate must live in the
@@ -219,6 +220,61 @@ function assertGatewayResponsesHaveNoBodyTemplates(template: Template): void {
   }
 }
 
+type CheckovResource = { Metadata?: { checkov?: { skip?: unknown } } };
+
+function cloudFormationRef(value: unknown): string {
+  if (value !== null && typeof value === "object" && "Ref" in value) {
+    return String((value as { Ref: unknown }).Ref);
+  }
+  return "";
+}
+
+function apiResourcePath(template: Template): Map<string, string> {
+  const resources = template.findResources("AWS::ApiGateway::Resource") as Record<
+    string,
+    { Properties?: { PathPart?: unknown; ParentId?: unknown } }
+  >;
+
+  function resourcePath(logicalId: string, seen: Set<string>): string {
+    if (seen.has(logicalId)) {
+      throw new Error(`API Gateway resource cycle at ${logicalId}`);
+    }
+    const properties = resources[logicalId]?.Properties;
+    const part = properties?.PathPart;
+    if (typeof part !== "string") {
+      return "";
+    }
+    const nextSeen = new Set(seen);
+    nextSeen.add(logicalId);
+    const parentRef = cloudFormationRef(properties?.ParentId);
+    const parentPath = parentRef ? resourcePath(parentRef, nextSeen) : "";
+    return `${parentPath}/${part}`;
+  }
+
+  const paths = new Map<string, string>();
+  for (const logicalId of Object.keys(resources)) {
+    paths.set(logicalId, resourcePath(logicalId, new Set()));
+  }
+  return paths;
+}
+
+function findCheckovSkip(
+  resource: CheckovResource,
+  id: string,
+  label: string,
+): Array<{ id?: unknown; comment?: unknown }> {
+  const skipUnknown = resource.Metadata?.checkov?.skip;
+  if (!Array.isArray(skipUnknown)) {
+    throw new Error(
+      `${label}: expected Metadata.checkov.skip to be an array; got ${JSON.stringify(skipUnknown)}`,
+    );
+  }
+  return skipUnknown.filter(
+    (item): item is { id?: unknown; comment?: unknown } =>
+      item !== null && typeof item === "object" && (item as { id?: unknown }).id === id,
+  );
+}
+
 function assertStageHasCheckovCkv120Suppression(template: Template): void {
   const stages = template.findResources("AWS::ApiGateway::Stage");
   const entries = Object.entries(stages);
@@ -226,27 +282,17 @@ function assertStageHasCheckovCkv120Suppression(template: Template): void {
     throw new Error("Expected at least one AWS::ApiGateway::Stage resource");
   }
   for (const [logicalId, resource] of entries) {
-    const skipUnknown = (resource as { Metadata?: { checkov?: { skip?: unknown } } })
-      .Metadata?.checkov?.skip;
-    if (!Array.isArray(skipUnknown)) {
-      throw new Error(
-        `Stage ${logicalId}: expected Metadata.checkov.skip to be an array; got ${JSON.stringify(skipUnknown)}`,
-      );
-    }
-    const ckv120 = skipUnknown.filter(
-      (item): item is { id?: unknown; comment?: unknown } =>
-        Boolean(item) && typeof item === "object",
-    );
-    const matches = ckv120.filter((item) => item.id === "CKV_AWS_120");
+    const label = `Stage ${logicalId}`;
+    const matches = findCheckovSkip(resource as CheckovResource, "CKV_AWS_120", label);
     if (matches.length !== 1) {
       throw new Error(
-        `Stage ${logicalId}: expected exactly one Checkov skip entry with id CKV_AWS_120; found ${matches.length}. Metadata.checkov.skip=${JSON.stringify(skipUnknown)}`,
+        `${label}: expected exactly one Checkov skip entry with id CKV_AWS_120; found ${matches.length}. Metadata.checkov.skip=${JSON.stringify((resource as CheckovResource).Metadata?.checkov?.skip)}`,
       );
     }
     const comment = matches[0].comment;
     if (typeof comment !== "string" || comment.trim().length === 0) {
       throw new Error(
-        `Stage ${logicalId}: CKV_AWS_120 suppression must include a non-empty comment string`,
+        `${label}: CKV_AWS_120 suppression must include a non-empty comment string`,
       );
     }
   }
@@ -1252,35 +1298,7 @@ function assertTokenAuthorizerCoverage(template: Template): void {
     throw new Error(`Expected one API token authorizer, found ${tokenIds.length}`);
   }
   const tokenId = tokenIds[0];
-  const resources = template.findResources("AWS::ApiGateway::Resource") as Record<
-    string,
-    { Properties?: { PathPart?: unknown; ParentId?: unknown } }
-  >;
-
-  function resourcePath(logicalId: string, seen: Set<string>): string {
-    if (seen.has(logicalId)) {
-      throw new Error(`API Gateway resource cycle at ${logicalId}`);
-    }
-    const properties = resources[logicalId]?.Properties;
-    const part = properties?.PathPart;
-    if (typeof part !== "string") {
-      return "";
-    }
-    const nextSeen = new Set(seen);
-    nextSeen.add(logicalId);
-    const parent = properties?.ParentId;
-    const parentRef =
-      parent && typeof parent === "object" && parent !== null && "Ref" in parent
-        ? String((parent as { Ref: unknown }).Ref)
-        : "";
-    const parentPath = parentRef ? resourcePath(parentRef, nextSeen) : "";
-    return `${parentPath}/${part}`;
-  }
-
-  const paths = new Map<string, string>();
-  for (const logicalId of Object.keys(resources)) {
-    paths.set(logicalId, resourcePath(logicalId, new Set()));
-  }
+  const paths = apiResourcePath(template);
   const methods = template.findResources("AWS::ApiGateway::Method") as Record<
     string,
     {
@@ -1297,11 +1315,7 @@ function assertTokenAuthorizerCoverage(template: Template): void {
   let partnerMethods = 0;
   for (const method of Object.values(methods)) {
     const properties = method.Properties ?? {};
-    const resourceId = properties.ResourceId;
-    const ref =
-      resourceId && typeof resourceId === "object" && resourceId !== null && "Ref" in resourceId
-        ? String((resourceId as { Ref: unknown }).Ref)
-        : "";
+    const ref = cloudFormationRef(properties.ResourceId);
     const routePath = paths.get(ref) ?? "";
     if (properties.HttpMethod === "OPTIONS") {
       continue;
@@ -1343,34 +1357,10 @@ function assertTokenAuthorizerCoverage(template: Template): void {
 }
 
 function assertPublicContactMergeRoute(template: Template): void {
-  const resources = template.findResources("AWS::ApiGateway::Resource") as Record<
-    string,
-    { Properties?: { PathPart?: unknown; ParentId?: unknown } }
-  >;
-
-  function resourcePath(logicalId: string, seen: Set<string>): string {
-    if (seen.has(logicalId)) {
-      throw new Error(`API Gateway resource cycle at ${logicalId}`);
-    }
-    const properties = resources[logicalId]?.Properties;
-    const part = properties?.PathPart;
-    if (typeof part !== "string") {
-      return "";
-    }
-    const nextSeen = new Set(seen);
-    nextSeen.add(logicalId);
-    const parent = properties?.ParentId;
-    const parentRef =
-      parent && typeof parent === "object" && parent !== null && "Ref" in parent
-        ? String((parent as { Ref: unknown }).Ref)
-        : "";
-    const parentPath = parentRef ? resourcePath(parentRef, nextSeen) : "";
-    return `${parentPath}/${part}`;
-  }
-
-  const mergeIds = Object.keys(resources).filter(
-    (logicalId) => resourcePath(logicalId, new Set()) === "/v1/partner/{proxy+}",
-  );
+  const paths = apiResourcePath(template);
+  const mergeIds = [...paths.entries()]
+    .filter(([, routePath]) => routePath === "/v1/partner/{proxy+}")
+    .map(([logicalId]) => logicalId);
   if (mergeIds.length !== 1) {
     throw new Error(
       `Expected one /v1/partner/{proxy+} resource, found ${mergeIds.join(", ") || "none"}`,
@@ -1382,12 +1372,10 @@ function assertPublicContactMergeRoute(template: Template): void {
   >;
   const posts = Object.values(methods).filter((method) => {
     const properties = method.Properties;
-    const resourceId = properties?.ResourceId;
-    const ref =
-      resourceId && typeof resourceId === "object" && resourceId !== null && "Ref" in resourceId
-        ? String((resourceId as { Ref: unknown }).Ref)
-        : "";
-    return properties?.HttpMethod === "ANY" && ref === mergeIds[0];
+    return (
+      properties?.HttpMethod === "ANY" &&
+      cloudFormationRef(properties?.ResourceId) === mergeIds[0]
+    );
   });
   if (posts.length !== 1) {
     throw new Error(
@@ -1402,34 +1390,10 @@ function assertPublicContactMergeRoute(template: Template): void {
 }
 
 function assertHealthGetSuppressesOpenAccessCheck(template: Template): void {
-  const resources = template.findResources("AWS::ApiGateway::Resource") as Record<
-    string,
-    { Properties?: { PathPart?: unknown; ParentId?: unknown } }
-  >;
-
-  function resourcePath(logicalId: string, seen: Set<string>): string {
-    if (seen.has(logicalId)) {
-      throw new Error(`API Gateway resource cycle at ${logicalId}`);
-    }
-    const properties = resources[logicalId]?.Properties;
-    const part = properties?.PathPart;
-    if (typeof part !== "string") {
-      return "";
-    }
-    const nextSeen = new Set(seen);
-    nextSeen.add(logicalId);
-    const parent = properties?.ParentId;
-    const parentRef =
-      parent && typeof parent === "object" && parent !== null && "Ref" in parent
-        ? String((parent as { Ref: unknown }).Ref)
-        : "";
-    const parentPath = parentRef ? resourcePath(parentRef, nextSeen) : "";
-    return `${parentPath}/${part}`;
-  }
-
-  const healthIds = Object.keys(resources).filter(
-    (logicalId) => resourcePath(logicalId, new Set()) === "/health",
-  );
+  const paths = apiResourcePath(template);
+  const healthIds = [...paths.entries()]
+    .filter(([, routePath]) => routePath === "/health")
+    .map(([logicalId]) => logicalId);
   if (healthIds.length !== 1) {
     throw new Error(
       `Expected one /health resource, found ${healthIds.join(", ") || "none"}`,
@@ -1444,12 +1408,10 @@ function assertHealthGetSuppressesOpenAccessCheck(template: Template): void {
   >;
   const gets = Object.values(methods).filter((method) => {
     const properties = method.Properties;
-    const resourceId = properties?.ResourceId;
-    const ref =
-      resourceId && typeof resourceId === "object" && resourceId !== null && "Ref" in resourceId
-        ? String((resourceId as { Ref: unknown }).Ref)
-        : "";
-    return properties?.HttpMethod === "GET" && ref === healthIds[0];
+    return (
+      properties?.HttpMethod === "GET" &&
+      cloudFormationRef(properties?.ResourceId) === healthIds[0]
+    );
   });
   if (gets.length !== 1) {
     throw new Error(`Expected one GET method on /health, found ${gets.length}`);
@@ -1457,16 +1419,7 @@ function assertHealthGetSuppressesOpenAccessCheck(template: Template): void {
   if (gets[0].Properties?.AuthorizationType !== "NONE") {
     throw new Error("GET /health must stay an open liveness probe");
   }
-  const skipUnknown = gets[0].Metadata?.checkov?.skip;
-  if (!Array.isArray(skipUnknown)) {
-    throw new Error(
-      `GET /health: expected Metadata.checkov.skip to be an array; got ${JSON.stringify(skipUnknown)}`,
-    );
-  }
-  const matches = skipUnknown.filter(
-    (item): item is { id?: unknown; comment?: unknown } =>
-      Boolean(item) && typeof item === "object" && (item as { id?: unknown }).id === "CKV_AWS_59",
-  );
+  const matches = findCheckovSkip(gets[0], "CKV_AWS_59", "GET /health");
   if (matches.length !== 1) {
     throw new Error(
       `GET /health: expected one CKV_AWS_59 suppression, found ${matches.length}`,
@@ -1478,7 +1431,32 @@ function assertHealthGetSuppressesOpenAccessCheck(template: Template): void {
   }
 }
 
+function assertCheckovSuppressionsAppend(): void {
+  const app = new cdk.App();
+  const stack = new cdk.Stack(app, "CheckovSuppressionMerge");
+  const api = new apigateway.RestApi(stack, "Api");
+  const method = api.root.addMethod("GET");
+  addCheckovMethodSuppression(method, "CKV_AWS_59", "first reason");
+  addCheckovMethodSuppression(method, "CKV_AWS_120", "second reason");
+  const template = Template.fromStack(stack);
+  const gets = Object.values(template.findResources("AWS::ApiGateway::Method")).filter(
+    (resource) => resource.Properties?.HttpMethod === "GET",
+  );
+  if (gets.length !== 1) {
+    throw new Error(`Expected one GET method, found ${gets.length}`);
+  }
+  const first = findCheckovSkip(gets[0], "CKV_AWS_59", "merged method");
+  const second = findCheckovSkip(gets[0], "CKV_AWS_120", "merged method");
+  if (first.length !== 1 || first[0].comment !== "first reason") {
+    throw new Error(`First suppression was dropped: ${JSON.stringify(gets[0].Metadata)}`);
+  }
+  if (second.length !== 1 || second[0].comment !== "second reason") {
+    throw new Error(`Second suppression was dropped: ${JSON.stringify(gets[0].Metadata)}`);
+  }
+}
+
 function main(): void {
+  assertCheckovSuppressionsAppend();
   assertProductionApiCustomDomain();
   const app = new cdk.App();
   const stack = new ApiStack(app, "TestApi", {

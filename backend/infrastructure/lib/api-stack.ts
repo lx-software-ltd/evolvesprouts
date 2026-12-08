@@ -4163,13 +4163,26 @@ function normalizeCorsOrigins(value: unknown): string[] {
     .filter((origin) => origin.length > 0);
 }
 
-function addCheckovMethodSuppression(
+export function addCheckovMethodSuppression(
   method: apigateway.Method,
   id: string,
-  comment: string
+  comment: string,
 ): void {
   const cfnMethod = method.node.defaultChild as apigateway.CfnMethod | undefined;
-  cfnMethod?.addMetadata("checkov", { skip: [{ id, comment }] });
+  if (!cfnMethod) {
+    return;
+  }
+  // addMetadata replaces the key. Keep earlier skip entries on this method.
+  const existing = cfnMethod.getMetadata("checkov");
+  const previous =
+    existing !== null && typeof existing === "object"
+      ? (existing as { skip?: unknown })
+      : {};
+  const previousSkip = Array.isArray(previous.skip) ? previous.skip : [];
+  cfnMethod.addMetadata("checkov", {
+    ...previous,
+    skip: [...previousSkip, { id, comment }],
+  });
 }
 
 function parseOptionalPort(value: string | undefined): number | undefined {
