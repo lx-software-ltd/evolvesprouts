@@ -6,7 +6,6 @@ import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as iam from "aws-cdk-lib/aws-iam";
-import * as ssm from "aws-cdk-lib/aws-ssm";
 import * as kms from "aws-cdk-lib/aws-kms";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as lambdaEventSources from "aws-cdk-lib/aws-lambda-event-sources";
@@ -2088,18 +2087,22 @@ export class ApiStack extends cdk.Stack {
         DEFAULT_PHONE_REGION: defaultPhoneRegion.valueAsString,
       },
     });
-    const partnerKeyNotifyArn = ssm.StringParameter.valueForStringParameter(
-      this,
-      "/lxsoftware/partner-key-notify-function-arn",
-    );
+    const partnerKeyNotifyFunction = "lxsoftware-partner-key-notify";
     adminFunction.addEnvironment(
       "PARTNER_KEY_NOTIFY_FUNCTION",
-      partnerKeyNotifyArn,
+      partnerKeyNotifyFunction,
     );
     adminFunction.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ["lambda:InvokeFunction"],
-        resources: [partnerKeyNotifyArn],
+        resources: [
+          cdk.Stack.of(this).formatArn({
+            service: "lambda",
+            resource: "function",
+            resourceName: partnerKeyNotifyFunction,
+            arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+          }),
+        ],
       }),
     );
     database.grantAdminUserSecretRead(adminFunction);

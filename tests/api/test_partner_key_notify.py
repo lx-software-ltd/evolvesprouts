@@ -1,13 +1,20 @@
-"""A partner token reports its key id and stays quiet when the mailer is unset."""
+"""A partner token reports its key id from the finished response."""
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
 import pytest
+from app.api.partner.key_notify import _reported_at, report_partner_outcome
 from app.api.partner.token_auth import require_api_token
 from app.exceptions import AuthenticationError, AuthorizationError
+
+
+@pytest.fixture(autouse=True)
+def _clear_reports() -> None:
+    _reported_at.clear()
 
 
 def _event(method: str, *, key_id: str | None, scope: str = "user") -> dict[str, Any]:
@@ -25,44 +32,86 @@ def _event(method: str, *, key_id: str | None, scope: str = "user") -> dict[str,
     }
 
 
-def test_allowed_read_reports_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def _response(status: int, error: str = "") -> dict[str, Any]:
+    body = {"error": error} if error else {"ok": True}
+    return {"statusCode": status, "body": json.dumps(body)}
+
+
+def test_allowed_read_and_write_use_the_status(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[dict[str, Any]] = []
     monkeypatch.setenv("PARTNER_KEY_NOTIFY_FUNCTION", "notify-fn")
     monkeypatch.setattr(
         "app.api.partner.key_notify._invoke",
         lambda name, payload: calls.append(payload),
     )
-    token = require_api_token(_event("GET", key_id="key-1"), "GET")
-    assert token.api_key_id == "key-1"
-    assert calls == [
-        {
-            "keyId": "key-1",
-            "scopes": "user",
-            "reason": "",
-            "sourceIp": "203.0.113.9",
-            "path": "/v1/partner/contacts",
-            "pathClass": "partner",
-            "method": "GET",
-            "kind": "allowed",
-            "product": "evolvesprouts",
-            "userAgent": "monitor",
-            "requestId": "req-1",
-        }
-    ]
+    report_partner_outcome(_event("GET", key_id="key-1"), _response(200), now=0)
+    report_partner_outcome(
+        _event("POST", key_id="key-1", scope="admin"),
+        _response(200),
+        now=0,
+    )
+    assert calls[0]["kind"] == "allowed"
+    assert calls[0]["product"] == "evolvesprouts"
+    assert calls[0]["sourceIp"] == "203.0.113.9"
+    assert calls[1]["kind"] == "write"
+    assert calls[1]["scopes"] == "admin"
+    assert "esk_" not in str(calls)
 
 
-def test_read_only_write_reports_denied(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_same_kind_waits_a_minute(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setenv("PARTNER_KEY_NOTIFY_FUNCTION", "notify-fn")
+    monkeypatch.setattr(
+        "app.api.partner.key_notify._invoke",
+        lambda name, payload: calls.append(payload["kind"]),
+    )
+    event = _event("GET", key_id="key-1")
+    report_partner_outcome(event, _response(200), now=0)
+    report_partner_outcome(event, _response(200), now=30)
+    report_partner_outcome(event, _response(404, "Not found"), now=30)
+    report_partner_outcome(event, _response(200), now=61)
+    assert calls == ["allowed", "denied", "allowed"]
+
+
+def test_token_gate_does_not_report(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[dict[str, Any]] = []
     monkeypatch.setenv("PARTNER_KEY_NOTIFY_FUNCTION", "notify-fn")
     monkeypatch.setattr(
         "app.api.partner.key_notify._invoke",
         lambda name, payload: calls.append(payload),
     )
+    require_api_token(_event("GET", key_id="key-1"), "GET")
     with pytest.raises(AuthorizationError, match="Read-only API token"):
         require_api_token(_event("POST", key_id="key-1"), "POST")
+    assert calls == []
+
+
+def test_handler_reports_the_finished_denial(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setenv("PARTNER_KEY_NOTIFY_FUNCTION", "notify-fn")
+    monkeypatch.setattr(
+        "app.api.partner.key_notify._invoke",
+        lambda name, payload: calls.append(payload),
+    )
+    monkeypatch.setattr("app.api.partner.billing._billing_enabled", lambda _key: False)
+    from app.api.admin import lambda_handler
+
+    missing = lambda_handler(
+        _event("GET", key_id="key-missing") | {"path": "/v1/partner/no-such"}, None
+    )
+    readonly = lambda_handler(_event("POST", key_id="key-readonly"), None)
+    billing = lambda_handler(
+        _event("POST", key_id="key-billing", scope="admin")
+        | {"path": "/v1/partner/billing/payments"},
+        None,
+    )
+    assert missing["statusCode"] == 404
+    assert readonly["statusCode"] == 403
+    assert billing["statusCode"] == 403
     assert calls[0]["kind"] == "denied"
-    assert calls[0]["reason"] == "read_only"
-    assert "esk_" not in str(calls[0])
+    assert calls[0]["reason"] == "Not found"
+    assert calls[1]["reason"] == "Read-only API token"
+    assert calls[2]["reason"] == "Billing is not enabled for this API token"
 
 
 def test_unset_function_and_missing_token_do_not_report(
@@ -74,7 +123,7 @@ def test_unset_function_and_missing_token_do_not_report(
         "app.api.partner.key_notify._invoke",
         lambda name, payload: calls.append(payload),
     )
-    require_api_token(_event("GET", key_id="key-1"), "GET")
+    report_partner_outcome(_event("GET", key_id="key-1"), _response(200))
     with pytest.raises(AuthenticationError):
         require_api_token(_event("GET", key_id=None), "GET")
     assert calls == []

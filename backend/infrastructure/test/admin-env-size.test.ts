@@ -46,9 +46,10 @@ const bytes = synthAdminEnvBytes();
 // deploy time. Synth-form values include CDK tokens / CloudFormation Ref
 // expressions, so this number is directional rather than exact, but a
 // generous soft cap keeps obvious regressions out of main.
-// PARTNER_KEY_NOTIFY_FUNCTION is a Ref to an SSM parameter value. The
-// resolved value is one Lambda ARN. 4000 leaves headroom under 4096.
-const SOFT_LIMIT = 4000;
+// PARTNER_KEY_NOTIFY_FUNCTION is the literal name lxsoftware-partner-key-notify,
+// so that field is the same size at deploy as in this synth. 3900 leaves
+// 196 bytes under the 4096 hard limit.
+const SOFT_LIMIT = 3900;
 if (bytes >= SOFT_LIMIT) {
   throw new Error(
     `Admin Lambda env-var JSON is ${bytes} bytes (synth form); soft limit ` +

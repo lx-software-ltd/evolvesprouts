@@ -1456,20 +1456,18 @@ function assertCheckovSuppressionsAppend(): void {
 }
 
 function assertPartnerKeyNotify(template: Template): void {
+  const functionName = "lxsoftware-partner-key-notify";
   const parameters = template.toJSON().Parameters as Record<
     string,
-    { Type?: string; Default?: string }
+    { Default?: string }
   >;
-  const notify = Object.entries(parameters).find(
-    ([, parameter]) =>
+  const stale = Object.values(parameters).find(
+    (parameter) =>
       parameter.Default === "/lxsoftware/partner-key-notify-function-arn",
   );
-  if (!notify || notify[1].Type !== "AWS::SSM::Parameter::Value<String>") {
-    throw new Error(
-      `partner-key notify parameter is missing: ${JSON.stringify(notify)}`,
-    );
+  if (stale) {
+    throw new Error("partner-key notify must not resolve an SSM parameter");
   }
-  const logicalId = notify[0];
   const functions = template.findResources("AWS::Lambda::Function");
   const matches = Object.values(functions).filter((resource) => {
     const variables = (
@@ -1489,12 +1487,13 @@ function assertPartnerKeyNotify(template: Template): void {
       Environment: { Variables: Record<string, unknown> };
     }
   ).Environment.Variables;
-  const value = JSON.stringify(variables.PARTNER_KEY_NOTIFY_FUNCTION);
-  if (value !== JSON.stringify({ Ref: logicalId })) {
-    throw new Error(`notify function env is ${value}`);
+  if (variables.PARTNER_KEY_NOTIFY_FUNCTION !== functionName) {
+    throw new Error(
+      `notify function env is ${JSON.stringify(variables.PARTNER_KEY_NOTIFY_FUNCTION)}`,
+    );
   }
   const policies = JSON.stringify(template.findResources("AWS::IAM::Policy"));
-  if (!policies.includes(logicalId)) {
+  if (!policies.includes(functionName) || !policies.includes("lambda:InvokeFunction")) {
     throw new Error("admin role is missing the partner-key invoke");
   }
 }

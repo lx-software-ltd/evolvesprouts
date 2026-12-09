@@ -731,8 +731,10 @@ maps legacy `note.id` to the **first** inserted row’s UUID.
   only an admin token may set it), optional `expires_at`, `revoked_at`, and `last_used_at`.
 - Plaintext is returned once at create and is never persisted.
 - A request that presents a token reports that use to the shared partner-key
-  mail. The mail names the key id, not the secret. One key sends at most one
-  mail in ten minutes.
+  mail after the response status is known. The mail names the key id, not the
+  secret. One key sends at most one mail per kind (`allowed`, `write`,
+  `denied`) in ten minutes. A key the authorizer rejects never reaches this
+  report.
 - Unique index on `key_hash`. Audited via `api_keys_audit_trigger`
   (`key_hash` is redacted in admin audit API responses).
 - Migration `0093_partner_bill_guard` adds `billing_enabled` and the

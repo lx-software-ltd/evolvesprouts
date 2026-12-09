@@ -15,7 +15,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from app.api.partner.key_notify import report_token_use
 from app.exceptions import AuthenticationError, AuthorizationError
 from app.services.api_keys import ALLOWED_SCOPES, SCOPE_USER
 
@@ -45,7 +44,6 @@ def require_api_token(event: Mapping[str, Any], method: str) -> ApiTokenContext:
     context = get_api_token_context(event)
     if context is None:
         raise AuthenticationError("API token is required")
-    report_token_use(event, context.api_key_id, context.scope, method)
     if context.scope == SCOPE_USER and method != "GET":
         raise AuthorizationError("Read-only API token")
     return context

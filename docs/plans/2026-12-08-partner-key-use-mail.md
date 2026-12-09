@@ -16,6 +16,7 @@ A request that presents a partner API token reports that use to the LX Software 
 ## Files
 
 - `backend/src/app/api/partner/key_notify.py`
+- `backend/src/app/api/admin.py`
 - `backend/src/app/api/partner/token_auth.py`
 - `tests/api/test_partner_key_notify.py`
 - `backend/infrastructure/lib/api-stack.ts`
@@ -30,7 +31,7 @@ A request that presents a partner API token reports that use to the LX Software 
 
 ## Done when
 
-`python3 -m pytest tests/api/test_partner_key_notify.py -q` shows an allowed report, a denied write report, and no report when the function name is unset. The API stack test shows the admin function may invoke `/lxsoftware/partner-key-notify-function-arn`.
+`python3 -m pytest tests/api/test_partner_key_notify.py -q` shows an allowed report, a write report, a denied report taken from the finished status (including a 404 and a billing denial), and no report when the function name is unset. The API stack test shows the admin function may invoke `lxsoftware-partner-key-notify` by name.
 
 ## Rollback
 
@@ -38,4 +39,4 @@ Revert the commit. This API stops reporting. The mailer stays.
 
 ## Open questions
 
-Deploy the LX Software stack first. This stack's deploy stops when that parameter does not exist yet.
+The function name is `lxsoftware-partner-key-notify` in this stack's account and region. Until that function exists, the report fails open. The report fields are `keyId`, `label`, `scopes`, `reason`, `sourceIp`, `path`, `pathClass`, `method`, `kind`, `product`, `userAgent`, and `requestId`. A revoked or expired token is rejected by the authorizer before the handler, so it sends no mail. That follow-up is the LX Software plan `2026-12-09-partner-key-authorizer-denials`.
