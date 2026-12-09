@@ -51,6 +51,7 @@ from app.api.partner.contacts import handle_partner_contacts_request
 from app.api.partner.families import handle_partner_families_request
 from app.api.partner.geographic_areas import handle_partner_geographic_areas_request
 from app.api.partner.guides import handle_partner_guides_request
+from app.api.partner.key_notify import report_partner_outcome
 from app.api.partner.locations import handle_partner_locations_request
 from app.api.partner.meta_conversations import handle_partner_meta_request
 from app.api.partner.organizations import handle_partner_organizations_request
@@ -413,7 +414,9 @@ def lambda_handler(event: Mapping[str, Any], context: Any) -> dict[str, Any]:
             response = _safe_handler(handler, event)
         else:
             response = not_found(event)
-        return _with_server_timing(response, started_at, cold=cold)
+        return _with_server_timing(
+            report_partner_outcome(event, response), started_at, cold=cold
+        )
     finally:
         clear_request_context()
 
@@ -481,12 +484,10 @@ def _path_for_handler(path: str, matched_route: str) -> str:
 
 
 def _path_matches_prefix(path: str, route_path: str) -> bool:
-    """True if path equals route_path or extends it with further segments."""
     return path == route_path or path.startswith(route_path + "/")
 
 
 def _requires_json_content_type(path: str, method: str) -> bool:
-    """Return whether route requires application/json body validation."""
     if method not in ("POST", "PUT", "PATCH"):
         return False
 

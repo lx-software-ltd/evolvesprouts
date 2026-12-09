@@ -2087,6 +2087,24 @@ export class ApiStack extends cdk.Stack {
         DEFAULT_PHONE_REGION: defaultPhoneRegion.valueAsString,
       },
     });
+    const partnerKeyNotifyFunction = "lxsoftware-partner-key-notify";
+    adminFunction.addEnvironment(
+      "PARTNER_KEY_NOTIFY_FUNCTION",
+      partnerKeyNotifyFunction,
+    );
+    adminFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["lambda:InvokeFunction"],
+        resources: [
+          cdk.Stack.of(this).formatArn({
+            service: "lambda",
+            resource: "function",
+            resourceName: partnerKeyNotifyFunction,
+            arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+          }),
+        ],
+      }),
+    );
     database.grantAdminUserSecretRead(adminFunction);
     database.grantConnect(adminFunction, "evolvesprouts_admin");
     pollResponsesTable.grantReadWriteData(adminFunction);

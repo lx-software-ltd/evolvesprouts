@@ -1455,6 +1455,49 @@ function assertCheckovSuppressionsAppend(): void {
   }
 }
 
+function assertPartnerKeyNotify(template: Template): void {
+  const functionName = "lxsoftware-partner-key-notify";
+  const parameters = template.toJSON().Parameters as Record<
+    string,
+    { Default?: string }
+  >;
+  const stale = Object.values(parameters).find(
+    (parameter) =>
+      parameter.Default === "/lxsoftware/partner-key-notify-function-arn",
+  );
+  if (stale) {
+    throw new Error("partner-key notify must not resolve an SSM parameter");
+  }
+  const functions = template.findResources("AWS::Lambda::Function");
+  const matches = Object.values(functions).filter((resource) => {
+    const variables = (
+      resource.Properties as {
+        Environment?: { Variables?: Record<string, unknown> };
+      }
+    ).Environment?.Variables;
+    return variables?.PARTNER_KEY_NOTIFY_FUNCTION !== undefined;
+  });
+  if (matches.length !== 1) {
+    throw new Error(
+      `expected one partner-key notify env, found ${matches.length}`,
+    );
+  }
+  const variables = (
+    matches[0].Properties as {
+      Environment: { Variables: Record<string, unknown> };
+    }
+  ).Environment.Variables;
+  if (variables.PARTNER_KEY_NOTIFY_FUNCTION !== functionName) {
+    throw new Error(
+      `notify function env is ${JSON.stringify(variables.PARTNER_KEY_NOTIFY_FUNCTION)}`,
+    );
+  }
+  const policies = JSON.stringify(template.findResources("AWS::IAM::Policy"));
+  if (!policies.includes(functionName) || !policies.includes("lambda:InvokeFunction")) {
+    throw new Error("admin role is missing the partner-key invoke");
+  }
+}
+
 function main(): void {
   assertCheckovSuppressionsAppend();
   assertProductionApiCustomDomain();
@@ -1493,6 +1536,7 @@ function main(): void {
   assertLogGroupActionsUseLogGroupArn(template);
   assertRetainedSecurityGroupsAndProxyTags(template);
   assertApiCustomDomainMapsAtRoot(template);
+  assertPartnerKeyNotify(template);
   assertApiStackInvariants(stack, template);
 
   console.log("api-stack API Gateway stage cache assertions passed.");
