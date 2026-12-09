@@ -1455,6 +1455,50 @@ function assertCheckovSuppressionsAppend(): void {
   }
 }
 
+function assertPartnerKeyNotify(template: Template): void {
+  const parameters = template.toJSON().Parameters as Record<
+    string,
+    { Type?: string; Default?: string }
+  >;
+  const notify = Object.entries(parameters).find(
+    ([, parameter]) =>
+      parameter.Default === "/lxsoftware/partner-key-notify-function-arn",
+  );
+  if (!notify || notify[1].Type !== "AWS::SSM::Parameter::Value<String>") {
+    throw new Error(
+      `partner-key notify parameter is missing: ${JSON.stringify(notify)}`,
+    );
+  }
+  const logicalId = notify[0];
+  const functions = template.findResources("AWS::Lambda::Function");
+  const matches = Object.values(functions).filter((resource) => {
+    const variables = (
+      resource.Properties as {
+        Environment?: { Variables?: Record<string, unknown> };
+      }
+    ).Environment?.Variables;
+    return variables?.PARTNER_KEY_NOTIFY_FUNCTION !== undefined;
+  });
+  if (matches.length !== 1) {
+    throw new Error(
+      `expected one partner-key notify env, found ${matches.length}`,
+    );
+  }
+  const variables = (
+    matches[0].Properties as {
+      Environment: { Variables: Record<string, unknown> };
+    }
+  ).Environment.Variables;
+  const value = JSON.stringify(variables.PARTNER_KEY_NOTIFY_FUNCTION);
+  if (value !== JSON.stringify({ Ref: logicalId })) {
+    throw new Error(`notify function env is ${value}`);
+  }
+  const policies = JSON.stringify(template.findResources("AWS::IAM::Policy"));
+  if (!policies.includes(logicalId)) {
+    throw new Error("admin role is missing the partner-key invoke");
+  }
+}
+
 function main(): void {
   assertCheckovSuppressionsAppend();
   assertProductionApiCustomDomain();
@@ -1493,6 +1537,7 @@ function main(): void {
   assertLogGroupActionsUseLogGroupArn(template);
   assertRetainedSecurityGroupsAndProxyTags(template);
   assertApiCustomDomainMapsAtRoot(template);
+  assertPartnerKeyNotify(template);
   assertApiStackInvariants(stack, template);
 
   console.log("api-stack API Gateway stage cache assertions passed.");
