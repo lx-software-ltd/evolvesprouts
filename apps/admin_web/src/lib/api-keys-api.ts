@@ -30,6 +30,18 @@ export async function createAdminApiKey(
   return payload;
 }
 
+export async function updateAdminApiKeyGroup(
+  id: string,
+  group: AdminApiKeySummary['scope'],
+  confirmMoneyChange = false
+): Promise<AdminApiKeySummary> {
+  return adminApiRequest<AdminApiKeySummary>({
+    endpointPath: `/v1/admin/api-keys/${encodeURIComponent(id)}`,
+    method: 'PATCH',
+    body: { group, confirm_money_change: confirmMoneyChange },
+  });
+}
+
 export async function revokeAdminApiKey(id: string): Promise<AdminApiKeySummary> {
   const payload = await adminApiRequest<AdminApiKeySummary>({
     endpointPath: `/v1/admin/api-keys/${encodeURIComponent(id)}`,

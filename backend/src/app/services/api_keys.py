@@ -21,8 +21,10 @@ _KDF_SALT = b"evolvesprouts-api-kdf-v1"
 _KDF_ITERATIONS = 10_000
 
 SCOPE_ADMIN = "admin"
+SCOPE_MANAGER = "manager"
+SCOPE_INSTRUCTOR = "instructor"
 SCOPE_USER = "user"
-ALLOWED_SCOPES = (SCOPE_ADMIN, SCOPE_USER)
+ALLOWED_SCOPES = (SCOPE_ADMIN, SCOPE_MANAGER, SCOPE_INSTRUCTOR, SCOPE_USER)
 
 
 class GeneratedApiKey(NamedTuple):

@@ -16,6 +16,8 @@ from app.exceptions import (
     ValidationError,
 )
 
+pytestmark = pytest.mark.seed_grants
+
 
 def _token_event(
     api_gateway_event: Any,

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 AUDITABLE_TABLES: frozenset[str] = frozenset(
     (
+        "access_group_scopes",
         "api_keys",
         "asset_access_grants",
         "asset_share_links",
@@ -14,6 +15,7 @@ AUDITABLE_TABLES: frozenset[str] = frozenset(
         "assets",
         "bulk_expense_import_jobs",
         "calendar_manual_blocks",
+        "cognito_user_group",
         "completion_certificates",
         "consultation_details",
         "contact_tags",

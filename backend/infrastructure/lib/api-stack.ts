@@ -1384,6 +1384,7 @@ export class ApiStack extends cdk.Stack {
           : cdk.RemovalPolicy.DESTROY,
     });
     const adminGroupName = "admin";
+    const instructorGroupName = "instructor";
     const userPoolGroups = [
       { name: adminGroupName, description: "Administrative users" },
       { name: "manager", description: "Manager users" },
@@ -2057,7 +2058,6 @@ export class ApiStack extends cdk.Stack {
         CORS_ALLOWED_ORIGINS: corsAllowedOrigins.join(","),
         ASSETS_BUCKET_NAME: assetsBucket.bucketName,
         ASSET_PRESIGN_TTL_SECONDS: "900",
-        ASSET_DOWNLOAD_LINK_EXPIRY_DAYS: "9999",
         ASSET_DOWNLOAD_CLOUDFRONT_DOMAIN:
           assetDownloadCustomDomainName.valueAsString,
         ASSET_SHARE_LINK_BASE_URL:
@@ -2078,7 +2078,7 @@ export class ApiStack extends cdk.Stack {
         COGNITO_USER_POOL_ID: userPool.userPoolId,
         COGNITO_ALLOWED_CLIENT_IDS: userPoolClient.ref,
         ADMIN_GROUP: adminGroupName,
-        INSTRUCTOR_GROUP: "instructor",
+        INSTRUCTOR_GROUP: instructorGroupName,
         DEPLOYMENT_STAGE: deploymentStage,
         NOMINATIM_USER_AGENT: nominatimUserAgent.valueAsString,
         NOMINATIM_REFERER: nominatimReferer.valueAsString,
@@ -2088,9 +2088,24 @@ export class ApiStack extends cdk.Stack {
       },
     });
     const partnerKeyNotifyFunction = "lxsoftware-partner-key-notify";
+    const partnerTokenWritesEnabled = new cdk.CfnParameter(
+      this,
+      "PartnerTokenWritesEnabled",
+      {
+        type: "String",
+        default: "true",
+        allowedValues: ["true", "false"],
+        description:
+          "When false, every partner token write is rejected. Unset means writes stay allowed.",
+      },
+    );
     adminFunction.addEnvironment(
       "PARTNER_KEY_NOTIFY_FUNCTION",
       partnerKeyNotifyFunction,
+    );
+    adminFunction.addEnvironment(
+      "PARTNER_TOKEN_WRITES_ENABLED",
+      partnerTokenWritesEnabled.valueAsString,
     );
     adminFunction.addToRolePolicy(
       new iam.PolicyStatement({
@@ -2891,7 +2906,7 @@ export class ApiStack extends cdk.Stack {
         timeout: cdk.Duration.seconds(5),
         noVpc: true,
         environment: {
-          ALLOWED_GROUPS: `${adminGroupName},manager,instructor`,
+          ALLOWED_GROUPS: `${adminGroupName},manager,${instructorGroupName}`,
           COGNITO_USER_POOL_ID: userPool.userPoolId,
           COGNITO_ALLOWED_CLIENT_IDS: userPoolClient.ref,
         },

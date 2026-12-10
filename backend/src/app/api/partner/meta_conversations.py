@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.gate import has_scope
 from app.api.admin_request import parse_limit, parse_uuid, query_param
 from app.api.inbox_common import (
     encode_last_message_cursor,
@@ -77,15 +78,22 @@ def _exposes_scoped_id(value: str, platform_user_id: str) -> bool:
     if platform_user_id and (value == platform_user_id or platform_user_id in value):
         return True
     last_four = platform_user_id[-4:] if len(platform_user_id) >= 4 else ""
-    if last_four and value.endswith(last_four) and value.split()[-1] == last_four:
-        return True
-    return False
+    return bool(
+        last_four and value.endswith(last_four) and value.split()[-1] == last_four
+    )
 
 
 def _list_conversations(event: Mapping[str, Any]) -> dict[str, Any]:
     limit = parse_limit(event)
     search = parse_inbox_search(query_param(event, "q"))
     channel = parse_meta_channel(query_param(event, "channel"))
+    if channel is None:
+        messenger = has_scope(event, "messenger.view")
+        instagram = has_scope(event, "instagram.view")
+        if messenger and not instagram:
+            channel = MetaChannel.FACEBOOK
+        elif instagram and not messenger:
+            channel = MetaChannel.INSTAGRAM
     cursor_last_message_at, cursor_id = parse_last_message_cursor(
         query_param(event, "cursor")
     )

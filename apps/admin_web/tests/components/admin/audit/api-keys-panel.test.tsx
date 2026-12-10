@@ -56,8 +56,9 @@ describe('ApiKeysPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'New API key' }));
     await user.type(screen.getByLabelText('Name'), 'New key');
-    await user.selectOptions(screen.getByLabelText('Scope'), 'admin');
+    await user.selectOptions(screen.getByLabelText('Group'), 'admin');
     await user.click(screen.getByRole('button', { name: 'Create API key' }));
+    await user.click(screen.getByRole('button', { name: 'Create key' }));
 
     await waitFor(() => {
       expect(mockCreate).toHaveBeenCalledWith({
@@ -65,6 +66,7 @@ describe('ApiKeysPanel', () => {
         scope: 'admin',
         billing_enabled: false,
         expires_at: null,
+        confirm_money_change: true,
       });
     });
     expect(await screen.findByText(/esk_shown_once/)).toBeInTheDocument();
@@ -73,14 +75,13 @@ describe('ApiKeysPanel', () => {
     });
   });
 
-  it('opts an admin token into billing only when the checkbox is checked', async () => {
+  it('creates a manager key without a billing flag', async () => {
     mockCreate.mockResolvedValue({
       ...sampleKey,
       id: '33333333-3333-4333-8333-333333333333',
-      name: 'Billing key',
-      scope: 'admin',
-      billing_enabled: true,
-      api_token: 'esk_billing_once',
+      name: 'Manager key',
+      scope: 'manager',
+      api_token: 'esk_manager_once',
     });
     const user = userEvent.setup();
     render(<ApiKeysPanel />);
@@ -88,29 +89,30 @@ describe('ApiKeysPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'New API key' }));
     expect(screen.queryByLabelText('Billing')).toBeNull();
-    await user.type(screen.getByLabelText('Name'), 'Billing key');
-    await user.selectOptions(screen.getByLabelText('Scope'), 'admin');
-    await user.click(screen.getByLabelText('Billing'));
+    await user.type(screen.getByLabelText('Name'), 'Manager key');
+    await user.selectOptions(screen.getByLabelText('Group'), 'manager');
     await user.click(screen.getByRole('button', { name: 'Create API key' }));
+    await user.click(screen.getByRole('button', { name: 'Create key' }));
 
     await waitFor(() => {
       expect(mockCreate).toHaveBeenCalledWith({
-        name: 'Billing key',
-        scope: 'admin',
-        billing_enabled: true,
+        name: 'Manager key',
+        scope: 'manager',
+        billing_enabled: false,
         expires_at: null,
+        confirm_money_change: true,
       });
     });
   });
 
-  it('lays the draft out as Name 2/4, Scope 1/4, Expires at 1/4 in one field grid', async () => {
+  it('lays the draft out as Name 2/4, Group 1/4, Expires at 1/4 in one field grid', async () => {
     const user = userEvent.setup();
     render(<ApiKeysPanel />);
     expect(await screen.findByText('Partner read')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'New API key' }));
     const name = screen.getByLabelText('Name');
-    const scope = screen.getByLabelText('Scope');
+    const scope = screen.getByLabelText('Group');
     const expires = screen.getByLabelText('Expires at (optional)');
     const grid = scope.closest('.grid');
     expect(grid).not.toBeNull();

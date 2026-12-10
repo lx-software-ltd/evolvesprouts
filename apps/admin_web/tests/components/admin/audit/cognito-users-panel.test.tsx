@@ -149,7 +149,24 @@ describe('CognitoUsersPanel', () => {
     await waitFor(() => {
       expect(mockUpdate).toHaveBeenCalledWith(
         'ada@example.com',
-        expect.objectContaining({ name: 'Ada L', email: 'ada@example.com', group: 'admin' })
+        { name: 'Ada L', email: 'ada@example.com' }
+      );
+    });
+  });
+
+  it('sends null when None replaces a staff group', async () => {
+    mockUpdate.mockResolvedValue({ ...sampleUser, groups: [] });
+    const user = userEvent.setup();
+    render(<CognitoUsersPanel />);
+    const table = await screen.findByRole('table');
+    await user.click(await within(table).findByRole('button', { name: /^Expand Ada Lovelace/ }));
+    const editor = screen.getByTestId('admin-editor-panel');
+    await user.selectOptions(within(editor).getByLabelText('Group'), '');
+    await user.click(screen.getByRole('button', { name: 'Update user' }));
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledWith(
+        'ada@example.com',
+        { name: 'Ada Lovelace', email: 'ada@example.com', group: null }
       );
     });
   });

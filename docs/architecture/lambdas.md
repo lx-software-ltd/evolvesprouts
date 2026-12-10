@@ -128,8 +128,8 @@ their primary responsibilities.
   `client_document`; `admin` tokens create a restricted guide and receive a
   presigned upload URL, then publish after the file is stored, or delete a
   guide that token created; the audit actor is `api-key:<id>`),
-  `/v1/partner/billing/*` (hashed `Authorization: Bearer`; admin token with
-  `billing_enabled` only, including GET; payloads match `/v1/admin/billing` for
+  `/v1/partner/billing/*` (hashed `Authorization: Bearer`; a key whose group
+  includes the matching billing scope, including GET; payloads match `/v1/admin/billing` for
   invoices, payments, allocations, and recent enrollments for invoicing; writes
   require `Idempotency-Key`; the audit actor is `api-key:<id>`; CSV export,
   payment delete, and the dashboard bill-to lookup stay on Cognito admin routes),
@@ -254,6 +254,7 @@ their primary responsibilities.
   update email/name/staff group/enabled, and delete via the AWS proxy;
   callers cannot disable, delete, or remove their own staff group),
   `GET /v1/admin/audit-logs` (read-only `audit_log` history; supports filters `table`, `record_id`, `user_id`, `email`, `action`, `since`, `cursor`, `limit`; `email` resolves via Cognito `list_users`, known system-actor labels/`user_id` values, or `api_keys.name`; optional `user_email` is a Cognito email, API key name, or system-actor label),
+  `GET /v1/admin/me/scopes` and `GET`/`PUT /v1/admin/access-scopes` (the caller's scopes and the Permissions grid),
   `/v1/admin/services/*` (including `GET /v1/admin/services/instances` for
   cross-service instance listing with optional `service_id` / `service_type` /
   `contact_id` / `family_id` / `organization_id` filters; instance create/update accepts optional `cohort`, and

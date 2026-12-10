@@ -155,6 +155,13 @@ class ConfigurationError(AppError):
         self.config_name = config_name
 
 
+class ServiceUnavailable(AppError):
+    """Raised when a dependency needed for authorization cannot be read."""
+
+    def __init__(self, message: str = "Service unavailable"):
+        super().__init__(message, status_code=503)
+
+
 class DatabaseError(AppError):
     """Raised when a database operation fails.
 

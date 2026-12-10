@@ -408,6 +408,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/me/scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scopes for the signed-in staff user
+         * @description Returns the caller's effective group and the scopes that group holds.
+         *     `access` is true only for Admin. A failed load should not lock the app.
+         */
+        get: operations["getV1AdminMeScopes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/access-scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Permissions grid
+         * @description Scope rows and group columns. The Admin column is always on and is
+         *     not stored. Manager, Instructor, and User come from the database.
+         */
+        get: operations["getV1AdminAccessScopes"];
+        /**
+         * Save the Permissions grid
+         * @description Admin only. Edit implies view. Instructor or User implies Manager.
+         *     The Admin column cannot be changed. A stale `version` returns 409.
+         */
+        put: operations["putV1AdminAccessScopes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/api-keys": {
         parameters: {
             query?: never;
@@ -425,7 +472,8 @@ export interface paths {
         /**
          * Create an API token
          * @description Creates a hashed API token. The plaintext `api_token` is returned
-         *     once in this response and cannot be retrieved again.
+         *     once in this response and cannot be retrieved again. When the group
+         *     includes billing scopes, `confirm_money_change` must be true.
          */
         post: operations["postV1AdminApiKeys"];
         delete?: never;
@@ -453,7 +501,13 @@ export interface paths {
         delete: operations["deleteV1AdminApiKeysById"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change an API token's group
+         * @description Sets the token group. `scope` stays as a deprecated copy of the same
+         *     value. A revoked token cannot change group. When the move changes
+         *     billing scopes, `confirm_money_change` must be true.
+         */
+        patch: operations["patchV1AdminApiKeysById"];
         trace?: never;
     };
     "/v1/admin/leads": {
@@ -3237,10 +3291,41 @@ export interface components {
             business_display_names?: string[];
         };
         /**
-         * @description admin may write partner routes; user is GET only. Billing routes also require billing_enabled on the token.
+         * @description Group shared with staff users. Admin holds every scope. User is read-only on the token door. billing_enabled is retained and unread.
          * @enum {string}
          */
-        ApiKeyScope: "admin" | "user";
+        ApiKeyScope: "admin" | "manager" | "instructor" | "user";
+        MeScopesResponse: {
+            group: string;
+            scopes: string[];
+            /** @description True only when the effective group is admin. */
+            access: boolean;
+        };
+        AccessScopeGrant: {
+            admin: boolean;
+            manager: boolean;
+            instructor: boolean;
+            user: boolean;
+        };
+        AccessScopeRow: {
+            key: string;
+            label: string;
+            description: string;
+            door: string;
+            kind: string;
+            sort_order: number;
+            grants: components["schemas"]["AccessScopeGrant"];
+        };
+        AccessScopeGrid: {
+            version: number;
+            scopes: components["schemas"]["AccessScopeRow"][];
+        };
+        AccessScopeGridUpdate: {
+            version: number;
+            grants: {
+                [key: string]: components["schemas"]["AccessScopeGrant"];
+            };
+        };
         /** @enum {string} */
         ApiKeyStatus: "active" | "expired" | "revoked";
         ApiKeySummary: {
@@ -3248,8 +3333,11 @@ export interface components {
             id: string;
             name: string;
             key_prefix: string;
+            /** @description Group that selects the scope column. Same value as scope. */
+            group: components["schemas"]["ApiKeyScope"];
+            /** @description Deprecated copy of group, kept for one release. */
             scope: components["schemas"]["ApiKeyScope"];
-            /** @description When true, an admin token may call `/v1/partner/billing`. Existing tokens stay false. User tokens cannot set this. */
+            /** @description Retained so a rollback can read it again. Authorization ignores it. An admin key can call partner billing without this flag. */
             billing_enabled: boolean;
             status: components["schemas"]["ApiKeyStatus"];
             created_by?: string | null;
@@ -3269,11 +3357,15 @@ export interface components {
         CreateApiKeyRequest: {
             name: string;
             scope: components["schemas"]["ApiKeyScope"];
+            /** @description Preferred group. When omitted, scope is stored. */
+            group?: components["schemas"]["ApiKeyScope"];
             /**
-             * @description Opt in to `/v1/partner/billing`. Allowed only when scope is admin. Omitted or false leaves billing off.
+             * @description Stored and unread. Omitted or false leaves the column false.
              * @default false
              */
             billing_enabled: boolean;
+            /** @description Required when the new group includes billing scopes. */
+            confirm_money_change?: boolean;
             /** Format: date-time */
             expires_at?: string | null;
         };
@@ -6366,7 +6458,7 @@ export interface operations {
                 limit?: number;
                 /** @description Opaque continuation token from `next_cursor` for the default recent listing. */
                 cursor?: string;
-                table?: "api_keys" | "asset_access_grants" | "asset_share_links" | "asset_tags" | "assets" | "bulk_expense_import_jobs" | "calendar_manual_blocks" | "completion_certificates" | "consultation_details" | "contact_tags" | "contacts" | "customer_invoice_lines" | "customer_invoices" | "customer_payments" | "customer_receipts" | "discount_codes" | "document_counters" | "enrollments" | "event_details" | "event_ticket_tiers" | "expense_attachments" | "expenses" | "families" | "family_members" | "family_tags" | "geographic_areas" | "inbound_emails" | "instance_session_slots" | "legacy_import_refs" | "locations" | "meta_conversations" | "meta_messages" | "notes" | "organization_members" | "organization_tags" | "organizations" | "payment_allocations" | "sales_lead_events" | "sales_leads" | "service_assets" | "service_instance_organizations" | "service_instance_tags" | "service_instances" | "service_tags" | "services" | "tags" | "training_course_details" | "training_instance_details" | "whatsapp_conversations" | "whatsapp_messages";
+                table?: "access_group_scopes" | "api_keys" | "asset_access_grants" | "asset_share_links" | "asset_tags" | "assets" | "bulk_expense_import_jobs" | "calendar_manual_blocks" | "cognito_user_group" | "completion_certificates" | "consultation_details" | "contact_tags" | "contacts" | "customer_invoice_lines" | "customer_invoices" | "customer_payments" | "customer_receipts" | "discount_codes" | "document_counters" | "enrollments" | "event_details" | "event_ticket_tiers" | "expense_attachments" | "expenses" | "families" | "family_members" | "family_tags" | "geographic_areas" | "inbound_emails" | "instance_session_slots" | "legacy_import_refs" | "locations" | "meta_conversations" | "meta_messages" | "notes" | "organization_members" | "organization_tags" | "organizations" | "payment_allocations" | "sales_lead_events" | "sales_leads" | "service_assets" | "service_instance_organizations" | "service_instance_tags" | "service_instances" | "service_tags" | "services" | "tags" | "training_course_details" | "training_instance_details" | "whatsapp_conversations" | "whatsapp_messages";
                 record_id?: string;
                 user_id?: string;
                 /** @description Filter by Cognito email, API key name, or system-actor label. Values containing `@` resolve to a Cognito `sub` via `list_users`. Other values first match known system actors (`System`, `WhatsApp webhook`, `Meta webhook`, `Alembic`, `Sales daily plan schedule`, or stored ids `system`, `webhook:whatsapp`, `webhook:meta`, `alembic`, `system:sales-daily-plan`), then `api_keys.name` (case-insensitive) which becomes `api-key:<id>`. Mutually exclusive with `user_id`. When no actor matches, the response is an empty list. */
@@ -6393,6 +6485,83 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getV1AdminMeScopes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Caller group and scopes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeScopesResponse"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getV1AdminAccessScopes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Permissions grid. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessScopeGrid"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putV1AdminAccessScopes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessScopeGridUpdate"];
+            };
+        };
+        responses: {
+            /** @description Saved grid. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessScopeGrid"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            /** @description The grid version is stale. Reload and save again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getV1AdminApiKeys: {
@@ -6459,6 +6628,38 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Revoked token metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeySummary"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchV1AdminApiKeysById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    group: components["schemas"]["ApiKeyScope"];
+                    confirm_money_change?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated token metadata. */
             200: {
                 headers: {
                     [name: string]: unknown;

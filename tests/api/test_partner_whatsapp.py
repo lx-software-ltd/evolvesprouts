@@ -12,6 +12,8 @@ from app.api.partner import whatsapp_conversations as pwa
 from app.db.models.enums import WhatsAppMessageDirection
 from app.exceptions import AuthenticationError, AuthorizationError
 
+pytestmark = pytest.mark.seed_grants
+
 
 def _token_event(
     api_gateway_event: Any,

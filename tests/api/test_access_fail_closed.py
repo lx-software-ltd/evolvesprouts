@@ -1,0 +1,139 @@
+"""Production access paths deny when the database is empty, down, or the key is gone."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Self
+from uuid import uuid4
+
+import pytest
+import yaml
+from app.access.catalog import SCOPES, SEED_GRANTS
+from app.access.gate import stored_key_group
+from app.access.grants import grants_for
+from app.access.registry import required_scopes
+from app.exceptions import AuthorizationError, ServiceUnavailable
+
+
+@pytest.mark.access_fail_closed
+def test_database_error_does_not_restore_the_seed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _down() -> object:
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr("app.access.grants.get_engine", _down)
+    with pytest.raises(ServiceUnavailable):
+        grants_for("instructor")
+
+
+@pytest.mark.access_fail_closed
+def test_empty_grant_table_grants_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Rows:
+        def all(self) -> list[object]:
+            return []
+
+    class _Session:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def execute(self, *_args: object, **_kwargs: object) -> _Rows:
+            return _Rows()
+
+    monkeypatch.setattr("app.access.grants.get_engine", lambda: object())
+    monkeypatch.setattr("app.access.grants.Session", lambda _engine: _Session())
+    assert grants_for("instructor") == frozenset()
+    assert "expenses.edit" not in grants_for("instructor")
+
+
+@pytest.mark.access_fail_closed
+def test_unreadable_key_is_denied(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _down() -> object:
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr("app.db.engine.get_engine", _down)
+    with pytest.raises(AuthorizationError, match="not valid"):
+        stored_key_group(str(uuid4()))
+
+
+@pytest.mark.access_fail_closed
+def test_missing_and_expired_keys_are_denied(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Row:
+        revoked_at = None
+        expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        scope = "admin"
+
+    class _Session:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def get(self, _model: object, _key: object) -> None:
+            return None
+
+    monkeypatch.setattr("app.db.engine.get_engine", lambda: object())
+    monkeypatch.setattr("app.access.gate.Session", lambda _engine: _Session())
+    with pytest.raises(AuthorizationError, match="revoked"):
+        stored_key_group(str(uuid4()))
+
+    class _Expired(_Session):
+        def get(self, _model: object, _key: object) -> _Row:
+            return _Row()
+
+    monkeypatch.setattr("app.access.gate.Session", lambda _engine: _Expired())
+    with pytest.raises(AuthorizationError, match="expired"):
+        stored_key_group(str(uuid4()))
+
+
+def test_migration_literals_match_the_catalogue() -> None:
+    import importlib.util
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "backend/db/alembic/versions/0094_access_scopes.py"
+    )
+    spec = importlib.util.spec_from_file_location("migration_0094", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert [row[0] for row in module._SCOPES] == [scope.key for scope in SCOPES]
+    seeded = {group: set() for group in SEED_GRANTS}
+    for group_name, scope_key in module._GRANTS:
+        seeded[group_name].add(scope_key)
+    assert seeded == {group: set(keys) for group, keys in SEED_GRANTS.items()}
+    source = path.read_text()
+    assert "app.access" not in source
+    assert "scope = 'user'" in source
+
+
+def test_openapi_routes_resolve_to_a_scope() -> None:
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    for name in ("admin.yaml", "partner.yaml"):
+        document = yaml.safe_load((root / "docs/api" / name).read_text())
+        for path, item in document["paths"].items():
+            if not path.startswith(("/v1/admin", "/v1/partner", "/v1/user")):
+                continue
+            for method in item:
+                if method not in {"get", "post", "put", "patch", "delete"}:
+                    continue
+                decision = required_scopes(path, method.upper())
+                assert decision, (path, method)
+    assert required_scopes("/v1/user/assets", "GET")
+
+
+def test_partner_route_table_matches_the_spec() -> None:
+    from app.access.partner_routes import PARTNER_ROUTE_TEMPLATES, partner_route_known
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    document = yaml.safe_load((root / "docs/api/partner.yaml").read_text())
+    spec_paths = {path for path in document["paths"] if path.startswith("/v1/partner/")}
+    assert spec_paths == set(PARTNER_ROUTE_TEMPLATES)
+    assert partner_route_known("/v1/partner/billing/invoices")
+    assert not partner_route_known("/v1/partner/billing/nope")
+    assert required_scopes("/v1/partner/billing/nope", "GET") is None

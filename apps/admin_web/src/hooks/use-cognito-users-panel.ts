@@ -125,10 +125,12 @@ export function useCognitoUsersPanel() {
         clearDirty();
         expanded.collapse();
       } else if (selectedRow) {
+        const currentGroup = primaryStaffGroup(selectedRow.groups) || null;
+        const selectedGroup = group ? group : null;
         await updateCognitoUser(selectedRow.username, {
           email: trimmedEmail,
           name: trimmedName,
-          group: nextGroup ?? null,
+          ...(selectedGroup !== currentGroup ? { group: selectedGroup } : {}),
         });
         clearDirty();
       }

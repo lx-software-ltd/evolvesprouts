@@ -301,15 +301,22 @@ def test_list_organizations_default_excludes_vendors_from_repository_filter(
     )
 
     admin_organizations.handle_admin_organizations_request(
-        api_gateway_event(method="GET", path="/v1/admin/organizations"),
+        api_gateway_event(
+            method="GET",
+            path="/v1/admin/organizations",
+            authorizer_context={"userSub": "admin-sub", "groups": "admin"},
+        ),
         "GET",
         "/v1/admin/organizations",
     )
 
-    assert captured["list"].get("relationship_types") is None
+    listed = captured["list"].get("relationship_types")
+    assert listed is not None
+    assert RelationshipType.VENDOR not in listed
+    assert RelationshipType.PARTNER not in listed
     assert captured["list"].get("include_relationships") is True
     assert captured["list"].get("list_order") == "created_desc"
-    assert captured["count"].get("relationship_types") is None
+    assert RelationshipType.VENDOR not in captured["count"].get("relationship_types")
 
 
 def test_list_organizations_vendor_query_sets_vendor_filter_and_skips_relationship_loads(

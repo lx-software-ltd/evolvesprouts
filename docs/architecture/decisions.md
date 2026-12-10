@@ -1061,15 +1061,16 @@ asset tagged `client_document`. These routes are the `guide` subset. Create
 stores a restricted guide and a presigned upload. Publish, after the file
 is in storage, sets public visibility and the client tag. The creating
 token can delete that guide. The audit actor is `api-key:<id>`.
-Customer billing is a separate grant: `/v1/partner/billing` accepts only an admin token whose
-`api_keys.billing_enabled` is true. That covers invoices, payments, refunds,
-confirm, allocations, issued-PDF download, and the recent-enrollment picker.
-User tokens and existing admin tokens stay out. Writes require
+Customer billing follows the key's group. `/v1/partner/billing` accepts a key
+whose group includes the invoice, payment, or allocation scope for that call.
+An admin key includes them, so `api_keys.billing_enabled` is retained and unread.
+That covers invoices, payments, refunds, confirm, allocations, issued-PDF download,
+and the recent-enrollment picker. User keys stay out. Writes require
 `Idempotency-Key`. Invoice email goes only to the bill-to party and returns
 404 or 409 when nothing is sent. PDF download does not render a preview.
 CSV export, payment delete, and the dashboard bill-to lookup stay on Cognito
 admin routes. The audit actor is `api-key:<id>`. Admins create and revoke
-tokens from Audit → API keys, and opt a new admin token into billing there.
+tokens from Audit → API keys and set the key's group there.
 
 **Why:**
 - Matches the Siutindei hashed-key pattern without colliding with the
@@ -1504,6 +1505,12 @@ the full CRM contact over the public API key. QR is the operator path for
 creating a contact-bound link. The Forms answers table is for reviewing
 submissions, so its contact control filters respondents rather than minting
 URLs.
+
+## Shared access scopes
+
+**Decision:** Cognito staff and API keys share one scope catalogue and four groups: Admin, Manager, Instructor, and User. Admin is every scope in code. The other three are ticks in `access_group_scopes`. Doors stay split. An empty grants table and a database error deny access. `GET /v1/user/assets` stays available to any signed-in user. Existing admin keys include partner billing; `billing_enabled` stays on the row and is not read. A grants change is visible on the next check because handlers read the table.
+
+**Why:** One grid is easier to review than two copies, and a missing database must not restore the seed.
 
 ## Agent harness
 

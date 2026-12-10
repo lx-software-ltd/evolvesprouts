@@ -727,8 +727,9 @@ maps legacy `note.id` to the **first** inserted row’s UUID.
 
 - Hashed API tokens for `/v1/partner/*` routes (header `Authorization: Bearer`).
 - Stores `name`, `key_prefix` (display only), `key_hash` (PBKDF2-HMAC-SHA256 of plaintext),
-  `scope` (`admin` full access or `user` GET-only), `billing_enabled` (default false;
-  only an admin token may set it), optional `expires_at`, `revoked_at`, and `last_used_at`.
+  `scope` (the group: `admin`, `manager`, `instructor`, or `user`), `billing_enabled`
+  (kept for rollback and no longer read for authorization), optional `expires_at`,
+  `revoked_at`, and `last_used_at`.
 - Plaintext is returned once at create and is never persisted.
 - A request that presents a token reports that use to the shared partner-key
   mail after the response status is known. The mail names the key id, not the
@@ -737,6 +738,12 @@ maps legacy `note.id` to the **first** inserted row’s UUID.
   report.
 - Unique index on `key_hash`. Audited via `api_keys_audit_trigger`
   (`key_hash` is redacted in admin audit API responses).
+- Migration `0094_access_scopes` widens the scope check and adds
+  `access_groups`, `access_scopes`, `access_group_scopes`, and
+  `access_grid_revision`. The catalogue is inlined in the migration.
+  `backend/db/seed/seed_data.sql` does not repeat it. Admin ticks are not
+  stored. `billing_enabled` stays populated. Downgrade maps manager and
+  instructor keys to `user`, which narrows access.
 - Migration `0093_partner_bill_guard` adds `billing_enabled` and the
   `partner_billing_idempotency` table. That table stores one row per
   `(api_key_id, idempotency_key)` for partner billing writes. A null
@@ -931,8 +938,8 @@ Migration `0055_customer_billing_ar` introduces:
 `amountAllocated`, `balanceDue`, `paidAt`, and `isPaid` (derived; lifecycle `status` stays draft/issued/void).
 `GET /v1/admin/billing/invoices/{id}` returns the invoice with line items (for example allocation line UUIDs).
 The same invoice, payment, allocation, and recent-enrollment routes are on
-`/v1/partner/billing` for an admin API token with `billing_enabled`. User tokens
-and admin tokens without that flag receive 403. Writes require `Idempotency-Key`.
+`/v1/partner/billing` for a key whose group includes the billing scopes. Admin keys
+include them. User tokens receive 403. Writes require `Idempotency-Key`.
 CSV export, payment delete, and the dashboard bill-to lookup stay on `/v1/admin/billing`.
 
 Issuing a **positive-total** invoice (`POST /v1/admin/billing/invoices/{id}/issue`) also

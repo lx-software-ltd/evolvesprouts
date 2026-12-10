@@ -9,6 +9,7 @@ import {
   createAdminApiKey,
   listAdminApiKeys,
   revokeAdminApiKey,
+  updateAdminApiKeyGroup,
   type AdminApiKeySummary,
 } from '@/lib/api-keys-api';
 
@@ -47,7 +48,6 @@ export function useApiKeysPanel() {
   const [saveError, setSaveError] = useState('');
   const [name, setName] = useState('');
   const [scope, setScope] = useState<ApiKeyScope>('user');
-  const [billingEnabled, setBillingEnabled] = useState(false);
   const [expiresAt, setExpiresAt] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [revokeBusyId, setRevokeBusyId] = useState<string | null>(null);
@@ -89,7 +89,6 @@ export function useApiKeysPanel() {
   const resetForm = useCallback(() => {
     setName('');
     setScope('user');
-    setBillingEnabled(false);
     setExpiresAt('');
     setSaveError('');
     clearDirty();
@@ -114,14 +113,27 @@ export function useApiKeysPanel() {
     if (editorMode !== 'create') {
       return;
     }
+    const includesBilling = scope !== 'user';
+    if (includesBilling) {
+      const confirmed = await requestConfirm({
+        title: 'Create a key with billing access?',
+        description:
+          'Admin, Manager, and Instructor include client invoices. User does not.',
+        confirmLabel: 'Create key',
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
     setIsSaving(true);
     setSaveError('');
     try {
       const created = await createAdminApiKey({
         name: name.trim(),
         scope,
-        billing_enabled: scope === 'admin' && billingEnabled,
+        billing_enabled: false,
         expires_at: toIsoExpiry(expiresAt),
+        confirm_money_change: includesBilling,
       });
       setCreatedToken(created.api_token);
       clearDirty();
@@ -131,6 +143,27 @@ export function useApiKeysPanel() {
       setSaveError(toErrorMessage(caught, 'Create failed.', { honorBackendMessage: true }));
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleGroupChange = async (row: AdminApiKeySummary, group: ApiKeyScope) => {
+    if (row.scope === group) {
+      return;
+    }
+    const confirmed = await requestConfirm({
+      title: 'Change API key group?',
+      description: `Move “${row.name}” from ${row.scope} to ${group}. Billing access follows the group. Admin, Manager, and Instructor include client invoices. User does not.`,
+      confirmLabel: 'Change group',
+    });
+    if (!confirmed) {
+      return;
+    }
+    setSaveError('');
+    try {
+      await updateAdminApiKeyGroup(row.id, group, true);
+      await loadKeys();
+    } catch (caught) {
+      setSaveError(toErrorMessage(caught, 'Group update failed.', { honorBackendMessage: true }));
     }
   };
 
@@ -174,14 +207,7 @@ export function useApiKeysPanel() {
     name,
     setName: track(setName),
     scope,
-    setScope: (next: ApiKeyScope) => {
-      track(setScope)(next);
-      if (next !== 'admin') {
-        track(setBillingEnabled)(false);
-      }
-    },
-    billingEnabled,
-    setBillingEnabled: track(setBillingEnabled),
+    setScope: track(setScope),
     expiresAt,
     setExpiresAt: track(setExpiresAt),
     isSaving,
@@ -191,6 +217,7 @@ export function useApiKeysPanel() {
     createdToken,
     dismissCreatedToken: () => setCreatedToken(''),
     handleCreate,
+    handleGroupChange,
     handleRevoke,
   };
 }

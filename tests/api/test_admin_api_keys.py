@@ -7,7 +7,6 @@ from typing import Any, Self
 from uuid import uuid4
 
 import pytest
-
 from app.api import admin_api_keys as aak
 from app.exceptions import AuthorizationError, ValidationError
 from app.services.api_keys import generate_api_key
@@ -128,7 +127,9 @@ def test_admin_api_keys_create_returns_plaintext_once(
         api_gateway_event,
         "/v1/admin/api-keys",
         method="POST",
-        body=json.dumps({"name": "Partner", "scope": "admin"}),
+        body=json.dumps(
+            {"name": "Partner", "scope": "admin", "confirm_money_change": True}
+        ),
     )
     response = aak.handle_admin_api_keys_request(event, "POST", "/v1/admin/api-keys")
     assert response["statusCode"] == 201
@@ -177,7 +178,14 @@ def test_admin_api_keys_billing_flag_follows_scope(
         api_gateway_event,
         "/v1/admin/api-keys",
         method="POST",
-        body=json.dumps({"name": "Billing", "scope": "admin", "billing_enabled": True}),
+        body=json.dumps(
+            {
+                "name": "Billing",
+                "scope": "admin",
+                "billing_enabled": True,
+                "confirm_money_change": True,
+            }
+        ),
     )
     response = aak.handle_admin_api_keys_request(enabled, "POST", "/v1/admin/api-keys")
     assert response["statusCode"] == 201
@@ -194,6 +202,19 @@ def test_admin_api_keys_billing_flag_follows_scope(
         aak.handle_admin_api_keys_request(user_event, "POST", "/v1/admin/api-keys")
 
 
+def test_create_rejects_a_billing_group_without_confirmation(
+    api_gateway_event: Any,
+) -> None:
+    event = _identity_event(
+        api_gateway_event,
+        "/v1/admin/api-keys",
+        method="POST",
+        body=json.dumps({"name": "Billing", "scope": "admin"}),
+    )
+    with pytest.raises(ValidationError, match="billing access"):
+        aak.handle_admin_api_keys_request(event, "POST", "/v1/admin/api-keys")
+
+
 def test_admin_api_keys_rejects_unknown_scope(api_gateway_event: Any) -> None:
     event = _identity_event(
         api_gateway_event,
@@ -201,7 +222,7 @@ def test_admin_api_keys_rejects_unknown_scope(api_gateway_event: Any) -> None:
         method="POST",
         body=json.dumps({"name": "Nope", "scope": "merge"}),
     )
-    with pytest.raises(ValidationError, match="scope must be one of"):
+    with pytest.raises(ValidationError, match="group must be one of"):
         aak.handle_admin_api_keys_request(event, "POST", "/v1/admin/api-keys")
 
 

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
 from collections.abc import Mapping
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
+from app.access.gate import has_scope
 from app.api.admin_request import (
     extract_identity,
     parse_uuid,
@@ -50,6 +51,7 @@ from app.api.assets.assets_storage import (
 from app.db.audit import set_audit_context
 from app.db.engine import get_engine
 from app.db.models import Asset, AssetVisibility
+from app.db.models.enums import AssetType
 from app.db.repositories.asset import AssetRepository
 from app.exceptions import NotFoundError, ValidationError
 from app.services.asset_expense_tagging import CLIENT_DOCUMENT_TAG_NAME
@@ -151,6 +153,14 @@ def _list_assets(event: Mapping[str, Any]) -> dict[str, Any]:
     limit = parse_limit(event)
     cursor = parse_cursor(event)
     query, visibility, asset_type, tag_name = parse_admin_asset_list_filters(event)
+    exclude_guides = False
+    if asset_type is None:
+        guides = has_scope(event, "guides.view")
+        files = has_scope(event, "files.view")
+        if guides and not files:
+            asset_type = AssetType.GUIDE
+        elif files and not guides:
+            exclude_guides = True
 
     with Session(get_engine()) as session:
         repository = AssetRepository(session)
@@ -171,6 +181,7 @@ def _list_assets(event: Mapping[str, Any]) -> dict[str, Any]:
             asset_type=asset_type,
             tag_name=canonical_tag,
             load_tags=True,
+            exclude_asset_types=(AssetType.GUIDE,) if exclude_guides else None,
         )
         return paginate_response(
             items=assets,

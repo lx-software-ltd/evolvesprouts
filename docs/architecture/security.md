@@ -301,7 +301,7 @@ Messenger, and Instagram conversation reads, plus CRM contacts). They are
 distinct from the browser-visible website `x-api-key`.
 
 - Tokens use prefix `esk_` and are stored as PBKDF2-HMAC-SHA256 digests in `api_keys`.
-- Scopes: `admin` (full access on token-protected routes) and `user` (GET only).
+- Scopes follow the shared grid. Admin, Manager, and Instructor include partner billing. A user key is GET only. Expenses, the audit log, and Access stay on the staff door.
 - A VPC Lambda authorizer (`ApiTokenAuthorizerFunction`) validates
   `Authorization: Bearer`. Results are cached for 5 minutes.
 - Plaintext is shown once at create (`POST /v1/admin/api-keys`) and is never
@@ -324,16 +324,28 @@ distinct from the browser-visible website `x-api-key`.
   delete that guide. Other asset types, grants, share-link changes, and
   deletes of assets the token did not create stay on Cognito admin routes.
   The audit actor is `api-key:<id>`.
-- Customer billing is on `/v1/partner/billing` with the admin billing payloads,
-  and only when the token is `admin` and `billing_enabled` is true. That token
-  can draft, issue, email, void, and delete draft invoices, record refunds and
-  inbound payments, confirm payments, update manual inbound rows, and allocate
-  succeeded payments. User tokens and admin tokens without the flag receive
-  403, including on GET. Writes require `Idempotency-Key`. Email recipients
+- Customer billing is on `/v1/partner/billing` with the admin billing payloads.
+  Access follows the key's group. An admin key includes those scopes, so
+  `billing_enabled` is not read. That token can draft, issue, email, void, and
+  delete draft invoices, record refunds and inbound payments, confirm payments,
+  update manual inbound rows, and allocate succeeded payments. A user key
+  receives 403, including on GET. Writes require `Idempotency-Key`. Email recipients
   must already be on the invoice bill-to party, and a skipped send returns
   404 or 409. PDF download returns a stored issued PDF and does not upload a
   preview. CSV export, payment delete, and the dashboard bill-to lookup stay
   on Cognito admin routes. Audit rows and `confirmed_by` use `api-key:<id>`.
+- Staff and API keys share one scope grid. Admin holds every scope in code.
+  Manager, Instructor, and User ticks live in `access_group_scopes`. An empty
+  table grants nothing. A database error returns 503. Unknown admin and
+  partner routes return 404 before the scope check. `GET /v1/admin/me/scopes`
+  and `GET`/`PUT /v1/admin/access-scopes` are the read and save routes. A
+  grid save is visible on the next check. Scope checks, including key
+  create and key move, read `access_group_scopes` from the table. The
+  Permissions tab reads the table directly. The
+  authorizer cache is still 300 seconds; handlers re-read the key on each
+  request. Stack parameter `PartnerTokenWritesEnabled` sets
+  `PARTNER_TOKEN_WRITES_ENABLED`. `false` turns off every partner token
+  write. Unset means writes stay allowed.
 
 ### Public WWW API key model
 

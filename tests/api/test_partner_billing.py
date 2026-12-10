@@ -12,6 +12,8 @@ from app.api.partner import billing as partner_billing
 from app.api.partner import billing_idempotency
 from app.utils import json_response
 
+pytestmark = pytest.mark.seed_grants
+
 
 def _event(
     api_gateway_event: Any,
@@ -42,8 +44,7 @@ def _event(
     )
 
 
-def _allow_billing(monkeypatch: pytest.MonkeyPatch, *, enabled: bool = True) -> None:
-    monkeypatch.setattr(partner_billing, "_billing_enabled", lambda _id: enabled)
+def _allow_billing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(billing_idempotency, "claim", lambda *_a, **_k: None)
     monkeypatch.setattr(billing_idempotency, "complete", lambda *_a, **_k: None)
     monkeypatch.setattr(billing_idempotency, "abandon", lambda *_a, **_k: None)
@@ -86,13 +87,23 @@ def test_user_token_cannot_read_billing(api_gateway_event: Any) -> None:
             None,
         )
         assert response["statusCode"] == 403, path
-        assert "admin API token" in response["body"]
+        assert "Missing scope" in response["body"]
 
 
-def test_admin_token_without_billing_flag_is_forbidden(
+def test_admin_token_billing_ignores_billing_flag(
     api_gateway_event: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _allow_billing(monkeypatch, enabled=False)
+    _allow_billing(monkeypatch)
+    monkeypatch.setattr(
+        partner_billing,
+        "list_invoices",
+        lambda *_a, **_k: json_response(200, {"items": []}),
+    )
+    monkeypatch.setattr(
+        partner_billing,
+        "_create_invoice_draft",
+        lambda *_a, **_k: json_response(201, {"id": "draft"}),
+    )
     get_response = lambda_handler(
         _event(api_gateway_event, "GET", "/v1/partner/billing/invoices"),
         None,
@@ -107,9 +118,8 @@ def test_admin_token_without_billing_flag_is_forbidden(
         ),
         None,
     )
-    assert get_response["statusCode"] == 403
-    assert post_response["statusCode"] == 403
-    assert "not enabled" in get_response["body"]
+    assert get_response["statusCode"] == 200
+    assert post_response["statusCode"] == 201
 
 
 def test_missing_token_is_unauthorized(api_gateway_event: Any) -> None:
@@ -278,7 +288,6 @@ def test_known_invoice_action_rejects_a_bad_uuid(
 def test_write_requires_idempotency_key(
     api_gateway_event: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(partner_billing, "_billing_enabled", lambda _id: True)
     response = lambda_handler(
         _event(
             api_gateway_event,
@@ -295,7 +304,6 @@ def test_write_requires_idempotency_key(
 def test_repeated_idempotency_key_does_not_invoke_again(
     api_gateway_event: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(partner_billing, "_billing_enabled", lambda _id: True)
     stored = {
         "statusCode": 201,
         "headers": {"Content-Type": "application/json"},
@@ -325,3 +333,38 @@ def test_repeated_idempotency_key_does_not_invoke_again(
     assert response["statusCode"] == 201
     assert json.loads(response["body"]) == {"invoiceId": "stored"}
     assert called == []
+
+
+def test_unknown_partner_billing_route_is_404(api_gateway_event: Any) -> None:
+    for scope, method in (("user", "GET"), ("user", "POST"), ("admin", "GET")):
+        response = lambda_handler(
+            _event(
+                api_gateway_event,
+                method,
+                "/v1/partner/billing/nope",
+                scope=scope,
+                body="{}" if method == "POST" else None,
+            ),
+            None,
+        )
+        assert response["statusCode"] == 404, (scope, method)
+
+
+def test_stored_key_group_overrides_the_authorizer(api_gateway_event: Any) -> None:
+    from app.access.gate import _key_engine
+
+    from tests.helpers.access_db import insert_key
+
+    key_id = str(uuid4())
+    insert_key(_key_engine(), key_id, "user")
+    response = lambda_handler(
+        _event(
+            api_gateway_event,
+            "GET",
+            "/v1/partner/billing/invoices",
+            scope="admin",
+            api_key_id=key_id,
+        ),
+        None,
+    )
+    assert response["statusCode"] == 403

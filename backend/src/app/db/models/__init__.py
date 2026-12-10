@@ -1,14 +1,14 @@
 """SQLAlchemy models."""
 
+from app.db.models.access_scope import AccessGroup, AccessGroupScope, AccessScope
 from app.db.models.api_key import ApiKey
-from app.db.models.partner_billing_idempotency import PartnerBillingIdempotency
 from app.db.models.asset import Asset, AssetAccessGrant, AssetShareLink
-from app.db.models.calendar_manual_block import CalendarManualBlock
 from app.db.models.audit_log import AuditLog
 from app.db.models.bulk_expense_import_job import (
     BulkExpenseImportJob,
     BulkExpenseImportJobStatus,
 )
+from app.db.models.calendar_manual_block import CalendarManualBlock
 from app.db.models.completion_certificate import CompletionCertificate
 from app.db.models.contact import Contact
 from app.db.models.customer_invoice import CustomerInvoice, CustomerInvoiceLine
@@ -16,13 +16,6 @@ from app.db.models.customer_payment import CustomerPayment
 from app.db.models.customer_receipt import CustomerReceipt
 from app.db.models.discount_code import DiscountCode
 from app.db.models.enrollment import Enrollment
-from app.db.models.expense import Expense, ExpenseAttachment
-from app.db.models.inbox_import_job import (
-    InboxImportJob,
-    InboxImportJobStatus,
-    InboxImportKind,
-)
-from app.db.models.inbound_email import InboundEmail
 from app.db.models.enums import (
     AccessGrantType,
     AssetType,
@@ -37,11 +30,11 @@ from app.db.models.enums import (
     ContactSource,
     ContactType,
     DiscountType,
+    EnrollmentStatus,
     EventbriteSyncStatus,
+    EventCategory,
     ExpenseParseStatus,
     ExpenseStatus,
-    EnrollmentStatus,
-    EventCategory,
     FamilyRole,
     FunnelStage,
     InboundEmailStatus,
@@ -62,23 +55,32 @@ from app.db.models.enums import (
     TrainingPricingUnit,
     WhatsAppMessageDirection,
 )
+from app.db.models.expense import Expense, ExpenseAttachment
 from app.db.models.family import Family, FamilyMember
 from app.db.models.geographic_area import GeographicArea
+from app.db.models.inbound_email import InboundEmail
+from app.db.models.inbox_import_job import (
+    InboxImportJob,
+    InboxImportJobStatus,
+    InboxImportKind,
+)
 from app.db.models.legacy_import_ref import LegacyImportRef
 from app.db.models.location import Location
+from app.db.models.meta import MetaConversation, MetaMessage
 from app.db.models.note import Note
 from app.db.models.organization import Organization, OrganizationMember
+from app.db.models.partner_billing_idempotency import PartnerBillingIdempotency
 from app.db.models.payment_allocation import DocumentCounter, PaymentAllocation
 from app.db.models.sales_daily_plan import SalesDailyPlan
-from app.db.models.sales_daily_plan_job import (
-    SalesDailyPlanJob,
-    SalesDailyPlanJobStatus,
-)
 from app.db.models.sales_daily_plan_instruction import SalesDailyPlanInstruction
 from app.db.models.sales_daily_plan_item_annotation import (
     SalesDailyPlanItemAnnotation,
 )
 from app.db.models.sales_daily_plan_item_state import SalesDailyPlanItemState
+from app.db.models.sales_daily_plan_job import (
+    SalesDailyPlanJob,
+    SalesDailyPlanJobStatus,
+)
 from app.db.models.sales_daily_plan_question import SalesDailyPlanQuestion
 from app.db.models.sales_lead import SalesLead, SalesLeadEvent
 from app.db.models.sales_lead_ai_suggestion import SalesLeadAiSuggestion
@@ -104,13 +106,14 @@ from app.db.models.service_instance import (
     TrainingInstanceDetails,
 )
 from app.db.models.tag import AssetTag, ContactTag, FamilyTag, OrganizationTag, Tag
-from app.db.models.meta import MetaConversation, MetaMessage
 from app.db.models.whatsapp import WhatsAppConversation, WhatsAppMessage
 
 __all__ = [
     "AccessGrantType",
+    "AccessGroup",
+    "AccessGroupScope",
+    "AccessScope",
     "ApiKey",
-    "PartnerBillingIdempotency",
     "Asset",
     "AssetAccessGrant",
     "AssetShareLink",
@@ -125,11 +128,11 @@ __all__ = [
     "BulkExpenseImportJob",
     "BulkExpenseImportJobStatus",
     "CalendarManualBlock",
+    "CompletionCertificate",
+    "CompletionCertificateStatus",
     "ConsultationDetails",
     "ConsultationFormat",
     "ConsultationPricingModel",
-    "CompletionCertificate",
-    "CompletionCertificateStatus",
     "Contact",
     "ContactSource",
     "ContactTag",
@@ -141,27 +144,27 @@ __all__ = [
     "DiscountCode",
     "DiscountType",
     "DocumentCounter",
-    "EventbriteSyncStatus",
-    "Expense",
-    "ExpenseAttachment",
-    "ExpenseParseStatus",
-    "ExpenseStatus",
     "Enrollment",
     "EnrollmentStatus",
     "EventCategory",
     "EventDetails",
     "EventTicketTier",
+    "EventbriteSyncStatus",
+    "Expense",
+    "ExpenseAttachment",
+    "ExpenseParseStatus",
+    "ExpenseStatus",
     "Family",
     "FamilyMember",
     "FamilyRole",
     "FamilyTag",
     "FunnelStage",
     "GeographicArea",
+    "InboundEmail",
+    "InboundEmailStatus",
     "InboxImportJob",
     "InboxImportJobStatus",
     "InboxImportKind",
-    "InboundEmail",
-    "InboundEmailStatus",
     "InstanceSessionSlot",
     "InstanceStatus",
     "LeadEventType",
@@ -180,14 +183,15 @@ __all__ = [
     "OrganizationRole",
     "OrganizationTag",
     "OrganizationType",
+    "PartnerBillingIdempotency",
     "PaymentAllocation",
     "RelationshipType",
     "SalesDailyPlan",
-    "SalesDailyPlanJob",
-    "SalesDailyPlanJobStatus",
     "SalesDailyPlanInstruction",
     "SalesDailyPlanItemAnnotation",
     "SalesDailyPlanItemState",
+    "SalesDailyPlanJob",
+    "SalesDailyPlanJobStatus",
     "SalesDailyPlanQuestion",
     "SalesLead",
     "SalesLeadAiSuggestion",

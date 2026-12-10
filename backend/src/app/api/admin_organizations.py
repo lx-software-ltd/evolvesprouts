@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.access.gate import has_scope
 from app.api.admin_entities_deletes import delete_admin_entity_organization
 from app.api.admin_entity_services import list_organization_services
 from app.api.admin_entities_helpers import (
@@ -52,6 +53,7 @@ from app.db.models import (
 from app.db.repositories.organization import (
     OrganizationListOrder,
     OrganizationRepository,
+    relationship_types_for_scopes,
 )
 from app.exceptions import DatabaseError, NotFoundError, ValidationError
 from app.utils import json_response, method_not_allowed, not_found
@@ -254,6 +256,12 @@ def _list_organizations(event: Mapping[str, Any]) -> dict[str, Any]:
     relationship_types = _parse_relationship_type_filter(
         query_param(event, "relationship_type")
     )
+    if relationship_types is None:
+        relationship_types = relationship_types_for_scopes(
+            organisations=has_scope(event, "organisations.view"),
+            vendors=has_scope(event, "vendors.view"),
+            partners=has_scope(event, "partners.view"),
+        )
     list_order = _parse_organization_list_order(query_param(event, "sort"))
     include_relationships = not (
         relationship_types is not None

@@ -11,8 +11,9 @@ info:
     An admin token can add a guide, upload the file, then publish it.
     The creating token can delete that guide. Customer billing under
     `/v1/partner/billing` uses the same request and response bodies as
-    `/v1/admin/billing`, and only an admin token with `billing_enabled` may
-    call it. Writes require an `Idempotency-Key` header. CSV export, payment
+    `/v1/admin/billing`. An admin key includes those scopes. `billing_enabled`
+    is unread. A user key does not include them. Writes require an
+    `Idempotency-Key` header. CSV export, payment
     delete, and the dashboard bill-to lookup stay on the Cognito admin routes.
 
 servers:
@@ -2032,7 +2033,7 @@ paths:
       summary: List customer payments (token API)
       description: >
         Same cursor-paginated list as `GET /v1/admin/billing/payments`.
-        Requires an admin API token with billing enabled.
+        Requires a key whose group includes the matching billing scope.
       security:
         - ApiTokenAuth: []
       parameters:
@@ -2088,7 +2089,7 @@ paths:
       operationId: postV1PartnerBillingPayments
       summary: Create customer payment row (token API)
       description: >
-        Requires an admin API token with billing enabled. Creates either an outbound refund
+        Requires a key whose group includes the matching billing scope. Creates either an outbound refund
         (`direction: refund` + `originalPaymentId`) or a manual inbound payment
         (`direction: inbound`; `enrollmentId` is optional). Succeeded inbound
         payments follow the same receipt generation path as payment confirm.
@@ -2183,7 +2184,7 @@ paths:
       operationId: patchV1PartnerBillingPaymentsById
       summary: Update manual inbound customer payment (token API)
       description: >
-        Requires an admin API token with billing enabled. Same rules as
+        Requires a key whose group includes the matching billing scope. Same rules as
         `PATCH /v1/admin/billing/payments/{id}`: manual inbound rows without a
         Stripe PaymentIntent, enrollment immutable, succeeded rows allow method
         and external reference only.
@@ -2240,7 +2241,7 @@ paths:
       operationId: postV1PartnerBillingPaymentsByIdConfirm
       summary: Confirm pending inbound payment (token API)
       description: >
-        Requires an admin API token with billing enabled. Same transition as
+        Requires a key whose group includes the matching billing scope. Same transition as
         `POST /v1/admin/billing/payments/{id}/confirm`: pending becomes
         succeeded, `confirmed_by` is `api-key:<id>`, and a receipt is generated
         when applicable. With `ENROLLMENT_AUTO_INVOICE` off, this does not
@@ -2291,7 +2292,7 @@ paths:
       description: >
         Same picker as `GET /v1/admin/billing/enrollments/recent-for-invoicing`:
         non-cancelled enrollments with `enrolled_at` within the last 730 days.
-        Requires an admin API token with billing enabled. Instance enrollment
+        Requires a key whose group includes the matching billing scope. Instance enrollment
         create and update stay off partner routes. This picker is the billing
         exception.
       security:
@@ -2354,8 +2355,8 @@ paths:
       description: >
         Same filters and summary fields as `GET /v1/admin/billing/invoices`,
         including `amountAllocated`, `balanceDue`, `paidAt`, and `isPaid`.
-        Lifecycle `status` stays `draft`, `issued`, or `void`. Requires an
-        admin API token with billing enabled.
+        Lifecycle `status` stays `draft`, `issued`, or `void`. Requires a key
+        whose group includes invoices.view.
       security:
         - ApiTokenAuth: []
       parameters:
@@ -2446,7 +2447,7 @@ paths:
       operationId: postV1PartnerBillingInvoices
       summary: Create draft customer invoice (token API)
       description: >
-        Requires an admin API token with billing enabled. Same body as `POST /v1/admin/billing/invoices`:
+        Requires a key whose group includes the matching billing scope. Same body as `POST /v1/admin/billing/invoices`:
         `draftKind` `enrollment_merge` with `enrollmentIds`, or
         `customized_manual` with `billTo`, `currency`, and `lines`.
       security:
@@ -2532,7 +2533,7 @@ paths:
       operationId: deleteV1PartnerBillingInvoicesById
       summary: Delete draft customer invoice (token API)
       description: >
-        Requires an admin API token with billing enabled. Permanently deletes a `draft` invoice and its
+        Requires a key whose group includes the matching billing scope. Permanently deletes a `draft` invoice and its
         lines. Issued and void invoices, and drafts with payment allocations,
         are rejected.
       security:
@@ -2584,8 +2585,8 @@ paths:
       description: >
         Returns a signed URL for an invoice PDF that is already stored.
         Draft invoices, and void invoices with no stored PDF, return 404.
-        This route does not render or upload a preview. Requires an admin
-        API token with billing enabled.
+        This route does not render or upload a preview. Requires a key
+        whose group includes invoices.view.
       security:
         - ApiTokenAuth: []
       responses:
@@ -2628,7 +2629,7 @@ paths:
       operationId: postV1PartnerBillingInvoicesByIdIssue
       summary: Issue invoice (token API)
       description: >
-        Requires an admin API token with billing enabled. Same issue step as
+        Requires a key whose group includes the matching billing scope. Same issue step as
         `POST /v1/admin/billing/invoices/{id}/issue`: assigns the number,
         renders the PDF, and creates one pending inbound payment for a
         positive uncovered total. The payment is not allocated at issue time.
@@ -2685,7 +2686,7 @@ paths:
       operationId: postV1PartnerBillingInvoicesByIdVoid
       summary: Void issued invoice (token API)
       description: >
-        Requires an admin API token with billing enabled. Voids an issued invoice. Draft invoices are
+        Requires a key whose group includes the matching billing scope. Voids an issued invoice. Draft invoices are
         deleted instead. Already-void invoices are rejected.
       security:
         - ApiTokenAuth: []
@@ -2743,7 +2744,7 @@ paths:
       operationId: postV1PartnerBillingInvoicesByIdEmail
       summary: Email issued invoice PDF (token API)
       description: >
-        Requires an admin API token with billing enabled. Sends the issued
+        Requires a key whose group includes the matching billing scope. Sends the issued
         PDF only. A missing invoice returns 404. A draft, a void invoice, a
         missing issued PDF, or unconfigured mail returns 409. `toEmail` is
         one address or a comma-separated list of at most 10 addresses, and
@@ -2803,7 +2804,7 @@ paths:
       operationId: postV1PartnerBillingAllocations
       summary: Allocate payment amount to invoice (token API)
       description: >
-        Requires an admin API token with billing enabled. Same body as `POST /v1/admin/billing/allocations`.
+        Requires a key whose group includes the matching billing scope. Same body as `POST /v1/admin/billing/allocations`.
         The payment must already be succeeded. Settlement (`balanceDue`,
         `paidAt`, `isPaid`) is recomputed in this call. While
         `ENROLLMENT_AUTO_INVOICE` is off, this is the step that marks an

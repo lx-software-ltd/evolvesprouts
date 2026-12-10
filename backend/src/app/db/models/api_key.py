@@ -23,7 +23,7 @@ class ApiKey(Base):
     __tablename__ = "api_keys"
     __table_args__ = (
         CheckConstraint(
-            "scope IN ('admin', 'user')",
+            "scope IN ('admin', 'manager', 'instructor', 'user')",
             name="api_keys_scope_allowed",
         ),
     )
@@ -52,13 +52,13 @@ class ApiKey(Base):
     scope: Mapped[str] = mapped_column(
         Text(),
         nullable=False,
-        comment="Access scope: admin (full) or user (read-only)",
+        comment="Group name: admin, manager, instructor, or user",
     )
     billing_enabled: Mapped[bool] = mapped_column(
         Boolean(),
         nullable=False,
         server_default=text("false"),
-        comment="When true, an admin token may call /v1/partner/billing",
+        comment="Retained for rollback. Authorization no longer reads this flag",
     )
     created_by: Mapped[str | None] = mapped_column(
         Text(),

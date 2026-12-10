@@ -11,6 +11,11 @@ from app.api.partner.key_notify import _reported_at, report_partner_outcome
 from app.api.partner.token_auth import require_api_token
 from app.exceptions import AuthenticationError, AuthorizationError
 
+pytestmark = pytest.mark.seed_grants
+
+_USER_KEY = "00000000-0000-4000-8000-000000000001"
+_ADMIN_KEY = "00000000-0000-4000-8000-000000000002"
+
 
 @pytest.fixture(autouse=True)
 def _clear_reports() -> None:
@@ -80,9 +85,9 @@ def test_token_gate_does_not_report(monkeypatch: pytest.MonkeyPatch) -> None:
         "app.api.partner.key_notify._invoke",
         lambda name, payload: calls.append(payload),
     )
-    require_api_token(_event("GET", key_id="key-1"), "GET")
+    require_api_token(_event("GET", key_id=_USER_KEY), "GET")
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        require_api_token(_event("POST", key_id="key-1"), "POST")
+        require_api_token(_event("POST", key_id=_USER_KEY), "POST")
     assert calls == []
 
 
@@ -93,25 +98,24 @@ def test_handler_reports_the_finished_denial(monkeypatch: pytest.MonkeyPatch) ->
         "app.api.partner.key_notify._invoke",
         lambda name, payload: calls.append(payload),
     )
-    monkeypatch.setattr("app.api.partner.billing._billing_enabled", lambda _key: False)
     from app.api.admin import lambda_handler
 
     missing = lambda_handler(
         _event("GET", key_id="key-missing") | {"path": "/v1/partner/no-such"}, None
     )
-    readonly = lambda_handler(_event("POST", key_id="key-readonly"), None)
+    readonly = lambda_handler(_event("POST", key_id=_USER_KEY), None)
     billing = lambda_handler(
-        _event("POST", key_id="key-billing", scope="admin")
+        _event("POST", key_id=_ADMIN_KEY, scope="admin")
         | {"path": "/v1/partner/billing/payments"},
         None,
     )
     assert missing["statusCode"] == 404
     assert readonly["statusCode"] == 403
-    assert billing["statusCode"] == 403
+    assert billing["statusCode"] == 400
     assert calls[0]["kind"] == "denied"
     assert calls[0]["reason"] == "Not found"
     assert calls[1]["reason"] == "Read-only API token"
-    assert calls[2]["reason"] == "Billing is not enabled for this API token"
+    assert "Idempotency-Key" in calls[2]["reason"]
 
 
 def test_unset_function_and_missing_token_do_not_report(

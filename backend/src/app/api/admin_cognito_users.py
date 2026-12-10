@@ -8,10 +8,13 @@ from collections.abc import Mapping
 from typing import Any, NoReturn
 from urllib.parse import unquote
 
+from app.access.catalog import effective_group
+from app.access.group_audit import record_group_change
 from app.api.admin_request import (
     parse_body,
     parse_limit,
     query_param,
+    request_id,
     require_admin_identity,
     route_has_prefix,
     split_route_parts,
@@ -152,10 +155,27 @@ def _update_cognito_user(
     user_pool_id = _require_user_pool_id()
     body = parse_body(event)
     current = _load_user(user_pool_id, username)
-    if "email" in body:
-        email = validate_email(body.get("email"))
-        if not email:
-            raise ValidationError("email is required", field="email")
+    email = validate_email(body.get("email")) if "email" in body else None
+    if "email" in body and not email:
+        raise ValidationError("email is required", field="email")
+    name = (
+        validate_string_length(body.get("name"), "name", MAX_NAME_LENGTH)
+        if "name" in body
+        else None
+    )
+    group_supplied = "group" in body
+    next_group = (
+        _parse_group(body.get("group"), required=False) if group_supplied else None
+    )
+    enabled = body.get("enabled") if "enabled" in body else None
+    if "enabled" in body and not isinstance(enabled, bool):
+        raise ValidationError("enabled must be a boolean", field="enabled")
+    held = [group for group in (current.get("groups") or []) if isinstance(group, str)]
+    previous = effective_group(held)
+    _reject_self_change(
+        current, actor_sub, next_group, previous, enabled, group_supplied=group_supplied
+    )
+    if email:
         _update_attributes(
             user_pool_id,
             username,
@@ -164,26 +184,27 @@ def _update_cognito_user(
                 {"Name": "email_verified", "Value": "true"},
             ],
         )
-    if "name" in body:
-        name = validate_string_length(body.get("name"), "name", MAX_NAME_LENGTH)
-        if name:
-            _update_attributes(
-                user_pool_id,
-                username,
-                [{"Name": "name", "Value": name}],
-            )
-    if "group" in body:
-        next_group = _parse_group(body.get("group"), required=False)
-        _reject_self_lockout(current, actor_sub, next_group=next_group)
+    if name:
+        _update_attributes(user_pool_id, username, [{"Name": "name", "Value": name}])
+    if group_supplied and next_group != previous:
         _replace_staff_groups(
             user_pool_id, username, current.get("groups") or [], next_group
         )
-    if "enabled" in body:
-        enabled = body.get("enabled")
-        if not isinstance(enabled, bool):
-            raise ValidationError("enabled must be a boolean", field="enabled")
-        if enabled is False:
-            _reject_self_mutation(current, actor_sub)
+        record_group_change(
+            actor_sub=actor_sub,
+            target_sub=str(current.get("sub") or ""),
+            previous_group=previous,
+            next_group=next_group,
+            request_id=request_id(event),
+            revert=lambda: _replace_staff_groups(
+                user_pool_id,
+                username,
+                [next_group] if next_group else [],
+                None,
+                restore=set(held),
+            ),
+        )
+    if isinstance(enabled, bool):
         _invoke(
             "admin_enable_user" if enabled else "admin_disable_user",
             {"UserPoolId": user_pool_id, "Username": username},
@@ -199,7 +220,7 @@ def _delete_cognito_user(
 ) -> dict[str, Any]:
     user_pool_id = _require_user_pool_id()
     current = _load_user(user_pool_id, username)
-    _reject_self_mutation(current, actor_sub)
+    _reject_self_change(current, actor_sub, None, None, False)
     _invoke("admin_delete_user", {"UserPoolId": user_pool_id, "Username": username})
     logger.info(
         "Deleted Cognito user",
@@ -328,9 +349,13 @@ def _replace_staff_groups(
     username: str,
     current_groups: list[Any],
     next_group: str | None,
+    *,
+    restore: set[str] | None = None,
 ) -> None:
     current = {group for group in current_groups if isinstance(group, str)}
-    desired = {next_group} if next_group else set()
+    desired = (
+        restore if restore is not None else ({next_group} if next_group else set())
+    )
     for group_name in current - desired:
         _invoke(
             "admin_remove_user_from_group",
@@ -427,20 +452,20 @@ def _require_user_pool_id() -> str:
     return user_pool_id
 
 
-def _reject_self_mutation(user: Mapping[str, Any], actor_sub: str) -> None:
-    if user.get("sub") and user.get("sub") == actor_sub:
-        raise ValidationError(_SELF_MUTATION_MESSAGE)
-
-
-def _reject_self_lockout(
+def _reject_self_change(
     user: Mapping[str, Any],
     actor_sub: str,
-    *,
     next_group: str | None,
+    previous: str | None,
+    enabled: Any,
+    *,
+    group_supplied: bool = False,
 ) -> None:
-    if next_group is not None:
+    if not user.get("sub") or user.get("sub") != actor_sub:
         return
-    if user.get("sub") and user.get("sub") == actor_sub:
+    if group_supplied and next_group != previous:
+        raise ValidationError(_SELF_MUTATION_MESSAGE)
+    if enabled is False:
         raise ValidationError(_SELF_MUTATION_MESSAGE)
 
 
@@ -461,11 +486,7 @@ def _invoke(action: str, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def _raise_proxy_error(exc: AwsProxyError, *, username: str) -> NoReturn:
-    if exc.code == "UsernameExistsException":
-        raise ConflictError(
-            "A user with this email already exists", field="email"
-        ) from exc
-    if exc.code == "AliasExistsException":
+    if exc.code in {"UsernameExistsException", "AliasExistsException"}:
         raise ConflictError(
             "A user with this email already exists", field="email"
         ) from exc

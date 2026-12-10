@@ -28,13 +28,10 @@ from app.services.asset_expense_tagging import CLIENT_DOCUMENT_TAG_NAME
 
 
 def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE pattern special characters."""
     return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class AssetRepository(BaseRepository[Asset]):
-    """Repository for Asset CRUD and access grant operations."""
-
     def __init__(self, session: Session):
         super().__init__(session, Asset)
 
@@ -90,6 +87,7 @@ class AssetRepository(BaseRepository[Asset]):
         asset_type: AssetType | None = None,
         tag_name: str | None = None,
         load_tags: bool = False,
+        exclude_asset_types: Sequence[AssetType] | None = None,
     ) -> Sequence[Asset]:
         """List assets with optional filtering and cursor pagination."""
         statement = select(Asset)
@@ -99,6 +97,8 @@ class AssetRepository(BaseRepository[Asset]):
             statement = statement.where(Asset.visibility == visibility)
         if asset_type is not None:
             statement = statement.where(Asset.asset_type == asset_type)
+        if exclude_asset_types:
+            statement = statement.where(Asset.asset_type.not_in(exclude_asset_types))
         if tag_name is not None:
             tag_subq = (
                 select(Tag.id)
@@ -353,7 +353,6 @@ class AssetRepository(BaseRepository[Asset]):
         normalized_key = resource_key.strip().lower()
         if not normalized_key:
             return None
-
         statement = select(Asset).where(
             func.lower(Asset.resource_key) == normalized_key
         )

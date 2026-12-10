@@ -6,6 +6,7 @@ Green work does not need a file here. Summarise it in the pull request.
 
 | File | What it covers |
 | --- | --- |
+| [`2026-12-10-shared-access-scopes.md`](2026-12-10-shared-access-scopes.md) | Shared scope grid for staff users and API keys, with separate doors |
 | [`partner-billing-api.md`](partner-billing-api.md) | Partner token routes for invoices, payments, and allocations |
 | [`partner-website-guides.md`](partner-website-guides.md) | Partner token routes to list, retrieve, and add website guides |
 | [`api-domain-staging-gate.md`](api-domain-staging-gate.md) | API domain and the staging gate |

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -14,12 +16,114 @@ for _path in (_REPO_ROOT, _BACKEND_SRC):
     if _path_str not in sys.path:
         sys.path.insert(0, _path_str)
 
-import pytest  # noqa: E402
+import pytest
 
-from tests.helpers.db import database_url, libpq_conn_url  # noqa: E402
-
+from tests.helpers.db import database_url, libpq_conn_url
 
 __all__ = ["database_url", "libpq_conn_url"]
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "access_fail_closed: do not seed grants or accept a cached API key group",
+    )
+    config.addinivalue_line(
+        "markers",
+        "access_real: use stored types and the database, not the seed fixture",
+    )
+    config.addinivalue_line(
+        "markers",
+        "seed_grants: partner handler test; the shared fixture still re-reads the key",
+    )
+
+
+def _production_access(request: pytest.FixtureRequest) -> bool:
+    """Fail-closed and database matrix tests keep the process engine."""
+    node_path = str(getattr(request.node, "path", request.fspath)).replace("\\", "/")
+    if "/tests/integration/" in f"/{node_path}":
+        return True
+    if request.node.get_closest_marker("access_fail_closed"):
+        return True
+    return bool(request.node.get_closest_marker("access_real"))
+
+
+@pytest.fixture(autouse=True)
+def _unit_access_same_code(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Iterator[None]:
+    """Run the real gate locally and in CI.
+
+    Grants and stored types use the application functions. Without
+    DATABASE_URL those functions read a SQLite schema with the catalogue
+    seed. With DATABASE_URL they read that database through an engine that
+    follows the URL. The application engine forces SSL, and the CI Postgres
+    does not speak it. A partner call re-reads the key row; the authorizer
+    scope is inserted only when the row is missing.
+    """
+    from app.access import gate, grants, stored
+    from app.api.partner import token_auth
+    from app.services.api_keys import ALLOWED_SCOPES
+
+    from tests.helpers.access_db import begin_key_cleanup, delete_noted_keys, insert_key
+
+    grants.invalidate_grant_cache()
+    if _production_access(request):
+        yield
+        grants.invalidate_grant_cache()
+        return
+
+    if os.getenv("DATABASE_URL"):
+        from sqlalchemy import create_engine
+
+        # The application engine forces sslmode=require. The CI Postgres
+        # does not speak SSL, so the test engine follows the URL as given.
+        engine = create_engine(os.environ["DATABASE_URL"])
+    else:
+        from tests.helpers.access_db import sqlite_access_engine
+
+        engine = sqlite_access_engine()
+    monkeypatch.setattr(gate, "_key_engine", lambda: engine)
+    monkeypatch.setattr(grants, "get_engine", lambda: engine)
+    monkeypatch.setattr(stored, "get_engine", lambda: engine)
+    begin_key_cleanup()
+
+    def _authorizer(event: object) -> dict[str, object]:
+        if not isinstance(event, dict):
+            return {}
+        request_context = event.get("requestContext")
+        if not isinstance(request_context, dict):
+            return {}
+        raw = request_context.get("authorizer") or {}
+        if isinstance(raw, dict):
+            return raw
+        return {}
+
+    def _ensure(event: object) -> None:
+        authorizer = _authorizer(event)
+        key_id = authorizer.get("apiKeyId")
+        scope = authorizer.get("scope")
+        if not isinstance(key_id, str) or scope not in ALLOWED_SCOPES:
+            return
+        insert_key(gate._key_engine(), key_id, str(scope))
+
+    real_enforce = gate.enforce
+    real_context = token_auth.get_api_token_context
+
+    def _enforce(event: object, method: str, path: str) -> None:
+        _ensure(event)
+        real_enforce(event, method, path)  # type: ignore[arg-type]
+
+    def _context(event: object) -> object:
+        _ensure(event)
+        return real_context(event)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(gate, "enforce", _enforce)
+    monkeypatch.setattr(token_auth, "get_api_token_context", _context)
+    yield
+    delete_noted_keys(engine)
+    engine.dispose()
+    grants.invalidate_grant_cache()
 
 
 @pytest.fixture

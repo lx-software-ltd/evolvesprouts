@@ -4,9 +4,10 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-
 from app.api.partner import services as pservices
 from app.exceptions import AuthenticationError, AuthorizationError
+
+pytestmark = pytest.mark.seed_grants
 
 
 def _token_event(
@@ -202,7 +203,7 @@ def test_public_services_rejects_cover_image_and_discount_summary(
         f"/v1/partner/services/{service_id}/cover-image",
     )
     assert cover["statusCode"] == 404
-    summary = pservices.handle_partner_services_request(
+    denied = pservices.handle_partner_services_request(
         _token_event(
             api_gateway_event,
             f"/v1/partner/services/{service_id}/discount-code-usage-summary",
@@ -210,4 +211,4 @@ def test_public_services_rejects_cover_image_and_discount_summary(
         "GET",
         f"/v1/partner/services/{service_id}/discount-code-usage-summary",
     )
-    assert summary["statusCode"] == 404
+    assert denied["statusCode"] == 404

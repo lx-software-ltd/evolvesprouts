@@ -1043,6 +1043,7 @@ paths:
           schema:
             type: string
             enum:
+              - access_group_scopes
               - api_keys
               - asset_access_grants
               - asset_share_links
@@ -1050,6 +1051,7 @@ paths:
               - assets
               - bulk_expense_import_jobs
               - calendar_manual_blocks
+              - cognito_user_group
               - completion_certificates
               - consultation_details
               - contact_tags
@@ -1146,6 +1148,75 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /v1/admin/me/scopes:
+    get:
+      operationId: getV1AdminMeScopes
+      summary: Scopes for the signed-in staff user
+      description: |
+        Returns the caller's effective group and the scopes that group holds.
+        `access` is true only for Admin. A failed load should not lock the app.
+      security:
+        - AdminBearerAuth: []
+      responses:
+        "200":
+          description: Caller group and scopes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeScopesResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /v1/admin/access-scopes:
+    get:
+      operationId: getV1AdminAccessScopes
+      summary: Permissions grid
+      description: |
+        Scope rows and group columns. The Admin column is always on and is
+        not stored. Manager, Instructor, and User come from the database.
+      security:
+        - AdminBearerAuth: []
+      responses:
+        "200":
+          description: Permissions grid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessScopeGrid"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      operationId: putV1AdminAccessScopes
+      summary: Save the Permissions grid
+      description: |
+        Admin only. Edit implies view. Instructor or User implies Manager.
+        The Admin column cannot be changed. A stale `version` returns 409.
+      security:
+        - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessScopeGridUpdate"
+      responses:
+        "200":
+          description: Saved grid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessScopeGrid"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: The grid version is stale. Reload and save again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/admin/api-keys:
     get:
       operationId: getV1AdminApiKeys
@@ -1186,7 +1257,8 @@ paths:
       summary: Create an API token
       description: |
         Creates a hashed API token. The plaintext `api_token` is returned
-        once in this response and cannot be retrieved again.
+        once in this response and cannot be retrieved again. When the group
+        includes billing scopes, `confirm_money_change` must be true.
       security:
         - AdminBearerAuth: []
       requestBody:
@@ -1215,6 +1287,40 @@ paths:
         schema:
           type: string
           format: uuid
+    patch:
+      operationId: patchV1AdminApiKeysById
+      summary: Change an API token's group
+      description: |
+        Sets the token group. `scope` stays as a deprecated copy of the same
+        value. A revoked token cannot change group. When the move changes
+        billing scopes, `confirm_money_change` must be true.
+      security:
+        - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group]
+              properties:
+                group:
+                  $ref: "#/components/schemas/ApiKeyScope"
+                confirm_money_change:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated token metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeySummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     delete:
       operationId: deleteV1AdminApiKeysById
       summary: Revoke an API token
@@ -7489,10 +7595,73 @@ components:
           description: Display names in the export that are the business (outbound).
     ApiKeyScope:
       type: string
-      enum: [admin, user]
+      enum: [admin, manager, instructor, user]
       description: >
-        admin may write partner routes; user is GET only. Billing routes
-        also require billing_enabled on the token.
+        Group shared with staff users. Admin holds every scope. User is
+        read-only on the token door. billing_enabled is retained and unread.
+    MeScopesResponse:
+      type: object
+      required: [group, scopes, access]
+      properties:
+        group:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        access:
+          type: boolean
+          description: True only when the effective group is admin.
+    AccessScopeGrant:
+      type: object
+      required: [admin, manager, instructor, user]
+      properties:
+        admin:
+          type: boolean
+        manager:
+          type: boolean
+        instructor:
+          type: boolean
+        user:
+          type: boolean
+    AccessScopeRow:
+      type: object
+      required: [key, label, description, door, kind, sort_order, grants]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        door:
+          type: string
+        kind:
+          type: string
+        sort_order:
+          type: integer
+        grants:
+          $ref: "#/components/schemas/AccessScopeGrant"
+    AccessScopeGrid:
+      type: object
+      required: [scopes, version]
+      properties:
+        version:
+          type: integer
+        scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessScopeRow"
+    AccessScopeGridUpdate:
+      type: object
+      required: [grants, version]
+      properties:
+        version:
+          type: integer
+        grants:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/AccessScopeGrant"
     ApiKeyStatus:
       type: string
       enum: [active, expired, revoked]
@@ -7502,6 +7671,7 @@ components:
         - id
         - name
         - key_prefix
+        - group
         - scope
         - billing_enabled
         - status
@@ -7514,13 +7684,17 @@ components:
           type: string
         key_prefix:
           type: string
+        group:
+          $ref: "#/components/schemas/ApiKeyScope"
+          description: Group that selects the scope column. Same value as scope.
         scope:
           $ref: "#/components/schemas/ApiKeyScope"
+          description: Deprecated copy of group, kept for one release.
         billing_enabled:
           type: boolean
           description: >
-            When true, an admin token may call `/v1/partner/billing`.
-            Existing tokens stay false. User tokens cannot set this.
+            Retained so a rollback can read it again. Authorization ignores it.
+            An admin key can call partner billing without this flag.
         status:
           $ref: "#/components/schemas/ApiKeyStatus"
         created_by:
@@ -7564,12 +7738,18 @@ components:
           maxLength: 200
         scope:
           $ref: "#/components/schemas/ApiKeyScope"
+        group:
+          $ref: "#/components/schemas/ApiKeyScope"
+          description: Preferred group. When omitted, scope is stored.
         billing_enabled:
           type: boolean
           default: false
           description: >
-            Opt in to `/v1/partner/billing`. Allowed only when scope is admin.
-            Omitted or false leaves billing off.
+            Stored and unread. Omitted or false leaves the column false.
+        confirm_money_change:
+          type: boolean
+          description: >
+            Required when the new group includes billing scopes.
         expires_at:
           type: string
           format: date-time
