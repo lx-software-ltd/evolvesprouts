@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import Any, NoReturn
 from urllib.parse import unquote
 
-from app.access.catalog import effective_group
+from app.access.catalog import effective_group, group_outranks
 from app.access.group_audit import record_group_change
 from app.api.admin_request import (
     parse_body,
@@ -25,7 +25,12 @@ from app.api.admin_validators import (
     validate_email,
     validate_string_length,
 )
-from app.exceptions import ConflictError, NotFoundError, ValidationError
+from app.exceptions import (
+    AuthorizationError,
+    ConflictError,
+    NotFoundError,
+    ValidationError,
+)
 from app.services import aws_proxy
 from app.services.aws_proxy import AwsProxyError
 from app.utils import json_response, method_not_allowed, not_found
@@ -36,6 +41,7 @@ logger = get_logger(__name__)
 _DEFAULT_MANAGER_GROUP = "manager"
 _COGNITO_PAGE_LIMIT = 60
 _SELF_MUTATION_MESSAGE = "You cannot change, disable, or delete your own user"
+_HIGHER_GROUP_MESSAGE = "You cannot change a group above your own"
 
 
 def handle_admin_cognito_users_request(
@@ -54,11 +60,13 @@ def handle_admin_cognito_users_request(
     if method == "GET" and username is None:
         return _list_cognito_users(event)
     if method == "POST" and username is None:
-        return _create_cognito_user(event)
+        return _create_cognito_user(event, actor_groups=identity.groups)
     if method == "GET" and username is not None:
         return _get_cognito_user(event, username)
     if method == "PATCH" and username is not None:
-        return _update_cognito_user(event, username, actor_sub=identity.user_sub)
+        return _update_cognito_user(
+            event, username, actor_sub=identity.user_sub, actor_groups=identity.groups
+        )
     if method == "DELETE" and username is not None:
         return _delete_cognito_user(event, username, actor_sub=identity.user_sub)
     return method_not_allowed(event)
@@ -90,7 +98,17 @@ def _list_cognito_users(event: Mapping[str, Any]) -> dict[str, Any]:
     for raw in response.get("Users", []):
         if not isinstance(raw, Mapping):
             continue
-        row = _serialize_list_user(raw, group_map)
+        username = raw.get("Username")
+        username_value = username if isinstance(username, str) else ""
+        row = _serialize_user(
+            username=username_value,
+            attributes=raw.get("Attributes"),
+            enabled=raw.get("Enabled"),
+            status=raw.get("UserStatus"),
+            created_at=raw.get("UserCreateDate"),
+            updated_at=raw.get("UserLastModifiedDate"),
+            groups=list(group_map.get(username_value, [])),
+        )
         if apply_name_locally and not _name_matches(row.get("name"), name_filter):
             continue
         users.append(row)
@@ -107,7 +125,9 @@ def _list_cognito_users(event: Mapping[str, Any]) -> dict[str, Any]:
     )
 
 
-def _create_cognito_user(event: Mapping[str, Any]) -> dict[str, Any]:
+def _create_cognito_user(
+    event: Mapping[str, Any], *, actor_groups: set[str]
+) -> dict[str, Any]:
     user_pool_id = _require_user_pool_id()
     body = parse_body(event)
     email = validate_email(body.get("email"))
@@ -115,6 +135,7 @@ def _create_cognito_user(event: Mapping[str, Any]) -> dict[str, Any]:
         raise ValidationError("email is required", field="email")
     name = validate_string_length(body.get("name"), "name", MAX_NAME_LENGTH)
     group = _parse_group(body.get("group"), required=False)
+    _reject_higher_group(actor_groups, None, group)
     attributes = [
         {"Name": "email", "Value": email},
         {"Name": "email_verified", "Value": "true"},
@@ -151,6 +172,7 @@ def _update_cognito_user(
     username: str,
     *,
     actor_sub: str,
+    actor_groups: set[str],
 ) -> dict[str, Any]:
     user_pool_id = _require_user_pool_id()
     body = parse_body(event)
@@ -172,6 +194,8 @@ def _update_cognito_user(
         raise ValidationError("enabled must be a boolean", field="enabled")
     held = [group for group in (current.get("groups") or []) if isinstance(group, str)]
     previous = effective_group(held)
+    if group_supplied:
+        _reject_higher_group(actor_groups, previous, next_group)
     _reject_self_change(
         current, actor_sub, next_group, previous, enabled, group_supplied=group_supplied
     )
@@ -251,30 +275,9 @@ def _load_user(user_pool_id: str, username: str) -> dict[str, Any]:
         name = item.get("GroupName")
         if isinstance(name, str) and name in staff:
             groups.append(name)
-    return _serialize_admin_user(raw, groups)
-
-
-def _serialize_list_user(
-    raw: Mapping[str, Any], group_map: Mapping[str, list[str]]
-) -> dict[str, Any]:
-    username = raw.get("Username")
-    username_value = username if isinstance(username, str) else ""
-    attributes = raw.get("Attributes")
+    raw_name = raw.get("Username")
     return _serialize_user(
-        username=username_value,
-        attributes=attributes,
-        enabled=raw.get("Enabled"),
-        status=raw.get("UserStatus"),
-        created_at=raw.get("UserCreateDate"),
-        updated_at=raw.get("UserLastModifiedDate"),
-        groups=list(group_map.get(username_value, [])),
-    )
-
-
-def _serialize_admin_user(raw: Mapping[str, Any], groups: list[str]) -> dict[str, Any]:
-    username = raw.get("Username")
-    return _serialize_user(
-        username=username if isinstance(username, str) else "",
+        username=raw_name if isinstance(raw_name, str) else "",
         attributes=raw.get("UserAttributes"),
         enabled=raw.get("Enabled"),
         status=raw.get("UserStatus"),
@@ -406,9 +409,7 @@ def _quote_filter(value: str) -> str:
 
 
 def _name_matches(name: Any, needle: str) -> bool:
-    if not isinstance(name, str):
-        return False
-    return needle.casefold() in name.casefold()
+    return isinstance(name, str) and needle.casefold() in name.casefold()
 
 
 def _parse_group(value: Any, *, required: bool) -> str | None:
@@ -434,10 +435,8 @@ def _parse_group(value: Any, *, required: bool) -> str | None:
 
 def _staff_groups() -> tuple[str, ...]:
     admin = os.getenv("ADMIN_GROUP", "admin").strip() or "admin"
-    manager = (
-        os.getenv("MANAGER_GROUP", _DEFAULT_MANAGER_GROUP).strip()
-        or _DEFAULT_MANAGER_GROUP
-    )
+    manager = os.getenv("MANAGER_GROUP", _DEFAULT_MANAGER_GROUP).strip()
+    manager = manager or _DEFAULT_MANAGER_GROUP
     instructor = os.getenv("INSTRUCTOR_GROUP", "instructor").strip() or "instructor"
     return (admin, manager, instructor)
 
@@ -452,6 +451,14 @@ def _require_user_pool_id() -> str:
     return user_pool_id
 
 
+def _reject_higher_group(
+    actor_groups: set[str], target: str | None, nxt: str | None
+) -> None:
+    actor = effective_group(actor_groups)
+    if group_outranks(target, actor) or group_outranks(nxt, actor):
+        raise AuthorizationError(_HIGHER_GROUP_MESSAGE)
+
+
 def _reject_self_change(
     user: Mapping[str, Any],
     actor_sub: str,
@@ -463,9 +470,7 @@ def _reject_self_change(
 ) -> None:
     if not user.get("sub") or user.get("sub") != actor_sub:
         return
-    if group_supplied and next_group != previous:
-        raise ValidationError(_SELF_MUTATION_MESSAGE)
-    if enabled is False:
+    if (group_supplied and next_group != previous) or enabled is False:
         raise ValidationError(_SELF_MUTATION_MESSAGE)
 
 
@@ -474,11 +479,9 @@ def _temporary_password() -> str:
 
 
 def _as_iso(value: Any) -> str | None:
-    if value is None:
-        return None
     if isinstance(value, str):
         return value or None
-    return str(value)
+    return None if value is None else str(value)
 
 
 def _invoke(action: str, params: dict[str, Any]) -> dict[str, Any]:
