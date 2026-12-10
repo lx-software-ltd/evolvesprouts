@@ -1,235 +1,301 @@
 # Plan: Shared access scopes
 
-**Status**: Draft. Implementation has not started.
-**Zone**: red. The work touches database migrations, the Cognito and API-token authorizers, and CDK route registration. A human pairs on the implementation after this plan is accepted.
+**Status**: Draft. Not ready to implement. Phase 4 is blocked on the open question below.
+**Zone**: red. Enforcement touches database migrations, authorizers, and CDK. A human pairs on that work after this plan is accepted.
 
 ## Goal
 
-Operators will manage one list of groups and one list of scopes for both staff users and API keys. A group is a bundle of scopes. A user and a key assigned to the same group receive the same scopes.
+Operators will manage one list of groups and one list of scopes. Staff users and API keys share that grid. They do not share doors.
 
-Audit will gain a Permissions tab: scopes in rows, groups in columns, and a checkbox for each scope in each group. Users and API keys will each belong to one group. An admin will be able to change another user or key's group, and will not be able to change their own.
+A person calls `/v1/admin` and `/v1/user`. An API key calls `/v1/partner`. A scope granted to a group is checked only on the door that caller already uses. A key with WhatsApp view keeps the redacted partner payload. A person with the same scope uses the staff inbox. Neither credential can present itself to the other door.
 
-## Summary
+## What this revision changes
 
-Staff sign-in today uses three Cognito groups: Admin, Manager, and Instructor. API keys store a separate field called `scope` with two values, `admin` and `user`, plus a per-key `billing_enabled` flag. Those are the same idea as a group, under a different name, and the two lists do not match.
+The previous draft let either credential call either route family, treated Admin as a column an operator could clear, and moved every existing admin key onto that column. Those three choices are withdrawn.
 
-This plan replaces both with:
-
-- **Groups:** Admin, Manager, Instructor, User.
-- **Scopes:** one capability each, named for the screen or action, with no Admin or Partner prefix.
-- **One grid** that applies to a person and to a key in that group.
-
-The User group is a subset of Manager. Instructor is a subset of Manager. Manager is a subset of Admin. A lower group cannot hold a scope the group above it lacks.
+- Keys stay on `/v1/partner`. People stay on `/v1/admin` and `/v1/user`.
+- Admin holds every scope in code. The Admin column is shown ticked and is not editable.
+- Access, the ability to change groups and edit the grid, belongs to Admin only and is not a checkbox.
+- `billing_enabled` stays on `api_keys` until the open question is decided. The first migrations do not drop it.
+- The Cognito `user` group is not created yet. The authorizer allow-list stays `admin`, `manager`, and `instructor`.
 
 ## Words
 
 | Word | Meaning |
 | --- | --- |
-| Group | The role stored on a user or an API key. The four groups are Admin, Manager, Instructor, and User. |
-| Scope | One capability inside a group. The Permissions grid is one row per scope. |
-| API key | An `esk_` token that calls the token routes. In conversation these are sometimes called partner keys. |
-| Organisation partner key | The public slug on an organisation (`organizations.partner_key`). It is not a credential and this plan leaves it alone. |
+| Group | The role on a person or an API key. The grid columns are Admin, Manager, Instructor, and User. A fifth column is possible only under the open question. |
+| Scope | One capability. The grid rows use screen names. The word is not used for the value stored on a key. |
+| Door | The route family a credential may call. Staff door: `/v1/admin` and `/v1/user`. Token door: `/v1/partner`. |
+| API key | An `esk_` token. Conversation sometimes calls these partner keys. |
+| Organisation partner key | `organizations.partner_key`, a public slug. This plan leaves it alone. |
 
-The database column on `api_keys` stays named `scope` so existing rows and the token authorizer keep working. It stores the group name. The screen calls the field Group. Allowed values become `admin`, `manager`, `instructor`, and `user`.
+The database column `api_keys.scope` keeps its name for one release and stores the group. The admin JSON field for that value is `group`. For one release the response also returns `scope` as a copy of `group`, so existing clients that read `admin` or `user` keep working. OpenAPI marks `scope` on the key as the deprecated copy and uses `group` as the field to write. Capability rows in the Permissions API are `scopes`, and they are not the key field.
 
-## Groups
+## Groups and hierarchy
 
-Each user has one Cognito group. Each API key has one group. The Permissions columns are these four groups, in this order: Admin, Manager, Instructor, User.
+Admin, Manager, Instructor, and User are the columns. Each person and each key has one effective group.
 
-The Cognito user pool gains a `user` group so a person can be assigned to it. People already in Admin, Manager, or Instructor stay there. Keys with `admin` move to Admin. Keys with `user` move to User.
+Admin is not stored as ticks. Code defines Admin as every scope in the catalogue. The save API rejects a body that tries to clear or withhold a scope on Admin.
 
-This plan does not add a way to create or delete groups.
+Editable columns are Manager, Instructor, and User. The hierarchy is:
 
-## Hierarchy
-
-The grid obeys this inclusion, and the save API rejects a grid that breaks it:
-
-- Admin includes every scope Manager has.
 - Manager includes every scope Instructor has.
 - Manager includes every scope User has.
+- Instructor and User are not ordered against each other.
 
-Instructor and User are not ordered against each other. Instructor can open the app. User, in the seed below, cannot. User can read records that an instructor can also read, because Manager holds both sets.
+Checkbox behaviour:
 
-The checkboxes maintain the hierarchy as they are clicked:
-
-- Ticking a scope for User or Instructor ticks it for Manager and Admin.
-- Ticking a scope for Manager ticks it for Admin.
-- Clearing a scope on Admin clears it on Manager, Instructor, and User.
+- Ticking a scope for User or Instructor ticks it for Manager. Admin already has it.
 - Clearing a scope on Manager clears it on Instructor and User.
 - Ticking Edit ticks View for that scope, then the rules above run.
+- Access cannot be ticked for Manager, Instructor, or User. It is not a row.
 
-An admin cannot clear scopes on the group they currently belong to. Console and Access stay ticked on Admin. Those two locks keep the signed-in admin from removing their own way back to this screen.
+An admin cannot clear their own access by editing the grid, because Admin is the full set. They also cannot change their own group. Clearing Manager narrows Instructor and User and leaves the signed-in admin in place. That replaces the earlier rule that clearing Admin cascades downward. That rule was unreachable: only an Admin can save, and an Admin could not clear their own group.
+
+## Several Cognito groups
+
+Cognito does not enforce one group. `cognito:groups` is a list. The admin screen writes one staff group, and the Cognito console can attach more than one. This repo's pre-signup and post-authentication triggers do not add a Google group. The token can still carry names this app does not treat as roles.
+
+The effective group is the highest known name present:
+
+1. Admin
+2. Manager
+3. Instructor
+4. User
+
+Unknown names are ignored. They grant nothing. Zero known names grants nothing: the staff authorizer already denies a token with none of `admin`, `manager`, and `instructor`, and this plan does not add `user` to that allow-list. A person whose only names are unknown never reaches a handler.
+
+A key stores one group. The check constraint allows only the known names. A missing or unknown key group denies the token door.
+
+## Doors
+
+Each API Gateway method has one authorizer. The token authorizer runs in the VPC, without NAT, and reads the key from RDS Proxy. The Cognito authorizer runs outside the VPC so it can fetch JWKS. This plan does not merge those authorizers, does not move either one, and does not add a second identity source to a method.
+
+Consequences that stay true because the doors stay split:
+
+- Staff WhatsApp returns `wa_id`. Staff Meta returns `platform_user_id` and `page_id`. Partner WhatsApp and partner Meta omit them. A User key cannot call the staff inbox.
+- Partner billing requires `Idempotency-Key`. Staff billing does not. CSV export, payment delete, and the bill-to lookup stay on the staff door. An API key cannot reach them.
+- Key-use mail reports paths under `/v1/partner` only. Keys never call staff routes, so those calls do not need a new report.
+- `partner_billing_idempotency.api_key_id` is `NOT NULL`. Cognito users do not call partner billing, so they do not need a row there.
+
+A scope row names the doors it applies to. On the token door the handler uses the partner payload and the partner safeguards. On the staff door the handler uses the staff payload.
 
 ## Scopes
 
-Names follow the admin screens. "View" is read. "Edit" is view plus create, update, delete, and the other actions named in the row. A single "Yes" is a capability that has no separate edit step.
+"View" is read. "Edit" is view plus create, update, delete, and the other actions named in the row. "Yes" is a single capability. Admin is fixed and holds every row, so the Admin column is omitted here. Blank means the editable group does not have the scope.
 
-The seed below is the starting grid. It keeps today's staff app usable, it keeps a User key read-only, and it satisfies the hierarchy. Blank means the group does not have that scope.
+The seed matches today's staff app and today's read-only key. It does not give a key new money access. Token-door money stays behind `billing_enabled` until the open question is decided, even where the staff columns show Edit.
 
-| Scope | What it covers | Admin | Manager | Instructor | User |
+| Scope | Door | What it covers | Manager | Instructor | User |
 | --- | --- | --- | --- | --- | --- |
-| Console | Open the staff app. Each screen still checks its own scope. | Yes | Yes | Yes | |
-| Access | Change groups, edit this grid, and create, update, or revoke users and API keys. | Yes | | | |
-| Audit log | Read the audit history. | View | View | View | |
-| Files | Files shared with the caller. | Edit | Edit | Edit | |
-| All files | Every file, including files with no personal grant. | Yes | Yes | | |
-| Guides | Website guides: list, add, upload, publish, and delete a guide this caller created. | Edit | Edit | Edit | View |
-| Contacts | Contact records, search, merge, and the contact map. | Edit | Edit | Edit | View |
-| Notes | Notes on a contact. | Edit | Edit | Edit | View |
-| Families | Families and their members. | Edit | Edit | Edit | View |
-| Organisations | Organisations and their members, apart from the Vendors and Partners screens. | Edit | Edit | Edit | View |
-| Mailchimp | Sync status, orphans, and starting a sync. | Edit | Edit | Edit | |
-| Vendors | Finance → Vendors. These are organisations with the vendor relationship. | Edit | Edit | Edit | |
-| Partners | Services → Partners. These are organisations with the partner relationship. The name is that screen, not the API key. | Edit | Edit | Edit | |
-| Venues | Locations and geocoding. | Edit | Edit | Edit | View |
-| Areas | Geographic areas. | Edit | Edit | Edit | View |
-| WhatsApp | WhatsApp conversations and messages. Phone numbers stay hidden. | View | View | View | View |
-| WhatsApp import | Import a WhatsApp chat export. | Yes | Yes | Yes | |
-| Messenger | Messenger conversations and messages. | View | View | View | View |
-| Instagram | Instagram conversations and messages. | View | View | View | View |
-| Inbox import | Backfill Messenger and Instagram threads. | Yes | Yes | Yes | |
-| Service catalogue | Services and cover images. | Edit | Edit | Edit | View |
-| Instances | Scheduled instances of a service. | Edit | Edit | Edit | View |
-| Enrollments | Who is enrolled on an instance. | Edit | Edit | Edit | |
-| Discount codes | Discount codes and their usage. | Edit | Edit | Edit | |
-| Certificates | Completion certificates, including preview, PDF, and void. | Edit | Edit | Edit | |
-| Calendar | Manual blocks on the calendar. | Edit | Edit | Edit | |
-| Leads | The sales pipeline, lead notes, merge, and AI suggestions. | Edit | Edit | Edit | |
-| Daily plan | The daily plan, its questions, instructions, and completions. The dashboard reads this. | Edit | Edit | Edit | |
-| Sales analytics | Lead analytics. | View | View | View | |
-| Sales settings | Lead settings. | Edit | Edit | Edit | |
-| Client invoices | Draft, issue, void, email, and download the PDF. | Edit | Edit | Edit | |
-| Payments | Record, update, confirm, and refund payments. | Edit | Edit | Edit | |
-| Allocations | Allocate a succeeded payment to an invoice. | Edit | Edit | Edit | |
-| Expenses | Expenses, bulk import, mark paid, reparse, and amend. | Edit | Edit | Edit | |
-| Tax | The tax-year report. | View | View | View | |
-| Tags | The tag catalogue and tags on a contact. | Edit | Edit | Edit | |
-| Forms | Form answers, export, and clear. | Edit | Edit | Edit | |
-| Polls | Poll answers, export, and clear. | Edit | Edit | Edit | |
-| QR codes | The website QR code screen. | View | View | View | |
+| Console | Staff | Open the staff app. Each screen still checks its own scope. | Yes | Yes | |
+| Audit log | Staff | Read audit history. | View | View | |
+| Files | Staff | `/v1/admin/assets` for a non-guide asset, and granted files on `/v1/user/assets`. | Edit | Edit | |
+| All files | Staff | Skip the grant check on `/v1/user/assets` only. | Yes | | |
+| Guides | Both | Guide assets. Token door: `/v1/partner/guides`. Staff door: an asset whose type is guide. | Edit | Edit | View |
+| Contacts | Both | Contact records, search, merge, and the contact map. | Edit | Edit | View |
+| Notes | Both | Notes on a contact. | Edit | Edit | View |
+| Families | Both | Families and members. | Edit | Edit | View |
+| Organisations | Both | Organisations that are not the Vendors or Partners screens. | Edit | Edit | View |
+| Mailchimp | Staff | Sync status, orphans, and starting a sync. | Edit | Edit | |
+| Vendors | Both | Organisations with the vendor relationship. Finance → Vendors on the staff door. User has view because a read-only key can already read those rows. | Edit | Edit | View |
+| Partners | Both | Organisations with the partner relationship. Services → Partners on the staff door. The name is that screen. User has view for the same reason as Vendors. | Edit | Edit | View |
+| Venues | Both | Locations and geocoding. Location delete stays on the staff door. | Edit | Edit | View |
+| Areas | Both | Geographic areas. Token door is view only. | Edit | Edit | View |
+| WhatsApp | Both | Conversations and messages. Token payloads omit phone numbers and `wa_id`. | View | View | View |
+| WhatsApp import | Staff | Import a WhatsApp chat export. | Yes | Yes | |
+| Messenger | Both | Messenger conversations and messages. Token payloads omit page-scoped ids. | View | View | View |
+| Instagram | Both | Instagram conversations and messages. Token payloads omit page-scoped ids. | View | View | View |
+| Inbox import | Staff | Backfill Messenger and Instagram threads. | Yes | Yes | |
+| Service catalogue | Both | Services and cover images. Cover upload stays on the staff door. | Edit | Edit | View |
+| Instances | Both | Scheduled instances. | Edit | Edit | View |
+| Enrollments | Staff | Who is enrolled on an instance. | Edit | Edit | |
+| Discount codes | Staff | Discount codes and their usage. | Edit | Edit | |
+| Certificates | Staff | Completion certificates, including preview, PDF, and void. | Edit | Edit | |
+| Calendar | Staff | Manual blocks. | Edit | Edit | |
+| Leads | Staff | Pipeline, lead notes, merge, and AI suggestions. | Edit | Edit | |
+| Daily plan | Staff | The daily plan, questions, instructions, and completions. The dashboard reads this. | Edit | Edit | |
+| Sales analytics | Staff | Lead analytics. | View | View | |
+| Sales settings | Staff | Lead settings. | Edit | Edit | |
+| Client invoices | Both | Draft, issue, void, email, and PDF. Token door keeps `Idempotency-Key`, bill-to email rules, and no preview upload. Staff door also has CSV export. | Edit | Edit | |
+| Payments | Both | Record, update, confirm, and refund. Payment delete stays on the staff door. | Edit | Edit | |
+| Allocations | Both | Allocate a succeeded payment. | Edit | Edit | |
+| Expenses | Staff | Expenses, bulk import, mark paid, reparse, and amend. | Edit | Edit | |
+| Tax | Staff | The tax-year report. | View | View | |
+| Tags | Staff | The tag catalogue and tags on a contact. | Edit | Edit | |
+| Forms | Staff | Form answers, export, and clear. | Edit | Edit | |
+| Polls | Staff | Poll answers, export, and clear. | Edit | Edit | |
 
-User holds only View, and only on the records a read-only key can already read. Manager holds every one of those, plus edit, plus the staff screens. Instructor matches Manager except All files, which matches today's asset rule: an instructor sees files granted to them, and an admin or manager sees every file. Admin matches Manager plus Access.
+There is no QR codes scope. That screen builds links in the browser and has no backend route. Anyone who can open the app with Console can open it.
 
-There is no separate Dashboard scope. The dashboard shows the daily plan and other cards, and each card uses the scope of that function.
+There is no separate Dashboard scope. Each card uses the scope of the function it shows.
 
-Vendor and partner organisation rows stay organisation rows. The Vendors and Partners scopes gate those two screens and writes that set the matching relationship. Other organisation screens use Organisations.
+Files and All files match the code, not the earlier description. `GET /v1/admin/assets` lists every asset for any staff caller, including an instructor. The granted-only rule is `GET /v1/user/assets`, and that route serves any signed-in pool user. Instructors keep Files edit, so the Assets screen stays. They do not get All files, so `/v1/user/assets` still hides ungranted files. This plan does not start filtering `/v1/admin/assets` by grant.
+
+## Routes that share a handler
+
+The scope is not always the path prefix. The registry carries a discriminator. An unmapped route or an unmapped discriminator returns 403.
+
+| Call | Scope |
+| --- | --- |
+| `/v1/admin/assets` and `/v1/partner/guides` when the asset type is guide | Guides |
+| `/v1/admin/assets` for any other asset | Files |
+| `/v1/user/assets` | Files, and All files skips the grant check |
+| `/v1/admin/organizations` and `/v1/partner/organizations` when `relationship_type` is `vendor` | Vendors |
+| Same routes when `relationship_type` is `partner` | Partners |
+| Same routes otherwise | Organisations |
+| `/v1/partner/meta/conversations` | Messenger or Instagram, chosen from the channel. A list returns only channels the caller can view. |
+| `/v1/admin/billing/export` | Client invoices view. Staff door only. |
+| `DELETE` of a payment on the staff door | Payments edit. This route is not on the token door. |
+| `/v1/admin/billing/dashboard/resolve-bill-to-primary-contacts` | Client invoices edit |
+| `/v1/admin/billing/enrollments/recent-for-invoicing` and the partner equivalent | Client invoices edit. The partner call also requires the token money gate. |
+
+## Routes with no row of their own
+
+These stay in the registry. Default deny covers anything left out.
+
+| Route | Rule |
+| --- | --- |
+| `/v1/admin/users` | Access. Listing pool users is the same gate as changing them. |
+| `/v1/admin/cognito-users` and `/v1/admin/api-keys` | Access for list, create, update, and revoke. |
+| `/v1/admin/instructors` | Instances view. The instance editor needs this list. |
+| `/v1/admin/families/picker` | Allowed when the caller has Families view, Enrollments edit, or Client invoices edit. |
+| `/v1/admin/organizations/picker` | Allowed when the caller has Organisations view, Vendors view, Partners view, Enrollments edit, or Client invoices edit. |
+| `/v1/admin/contacts/search` | Allowed when the caller has Contacts view, Enrollments edit, or Client invoices edit. |
+
+A screen that needs a picker is usable when the parent scope is held. The picker route uses the same dependency, so the client does not need a second scope the operator cannot see.
+
+## Access and escalation
+
+Access is code, not a cell. The only group that has it is Admin. The save API rejects a grid that grants it to anyone else. A Manager cannot promote a user to Admin, create an Admin key, or edit the grid.
+
+Listing users and listing keys require Access. Manager, Instructor, and User do not see those lists. Reading the Permissions grid requires Console. Saving it requires Access.
+
+The signed-in admin cannot change their own group, disable themselves, or delete themselves. A key cannot change its own group. That last rule applies when a staff caller is acting on a key, and it also applies if a future caller is the key itself. This plan does not give keys a way to call the staff user and key routes.
+
+## When a change is visible
+
+The token authorizer result is cached for 300 seconds. CDK sets `resultsCacheTtl` to 300 seconds, and `backend/infrastructure/test/api-stack.test.ts` locks that value. The cached context includes the group stored at authorization time. Handlers that enforce a key's group re-read `api_keys` on the request, so a group change is visible to a request that still passes the authorizer. Revocation is still bounded by that 300 second cache: a cached Allow does not reach the handler.
+
+The user pool sets no access-token or ID-token validity. Cognito's default is one hour. The staff authorizer cache is five minutes. After a person's group changes, the old token keeps the old groups until it expires, which can be up to one hour. This plan does not change token lifetimes.
+
+## Audit
+
+Changing a person's group updates Cognito, which does not write `audit_log`. The handler also writes an application audit row in the same request: actor subject, target subject, previous group, and new group. The row stores subjects and group names. It does not store the email address or a token.
+
+Changing a key's group updates `api_keys` and is already covered by the table audit trigger. The trigger payload redacts `key_hash`. The application row for a person's group change is included in the redaction test.
 
 ## Permissions screen
 
-Audit gains a fourth tab, Permissions, beside Logs, API keys, and Users.
+Audit gains a Permissions tab beside Logs, API keys, and Users.
 
-The table lists every scope above, grouped in that same order. The first column is the scope name and the one-line description, including which groups currently include it. The other columns are Admin, Manager, Instructor, and User.
+Rows are the scopes above, in that order. Columns are Admin, Manager, Instructor, and User. Admin is disabled and fully ticked. Manager, Instructor, and User are editable under the hierarchy rules. The scope name and its one-line description stay visible, including which groups include it.
 
-Where a scope has view and edit, the cell has two checkboxes, View and Edit. Where the table shows a single Yes, the cell has one checkbox. The hierarchy rules run on every click. Save sends the whole grid. Only a caller in Admin, with the Access scope, can save. Manager, Instructor, and User can open the tab and read it.
+A caller needs Console to open the tab. User has no Console in the seed, so a person in User does not open the app and does not see the tab. Saving requires Access.
 
-A saved change is written to the audit log. The actor is the Cognito subject, or `api-key:<id>` when the caller is a key.
+`GET /v1/admin/me/scopes` returns the signed-in person's effective scopes. `apps/admin_web/src/lib/auth.ts` keeps using Cognito groups for the front door (`hasStaffAdminAccess`). Screens use `me/scopes` to hide actions the caller cannot perform. A staff route still enforces the scope when the screen does not.
 
 ## Assigning a group
 
-Audit → Users already has a Group field. Its choices become Admin, Manager, Instructor, and User.
+The Users screen offers Admin, Manager, and Instructor until a person needs the User group. Creating the Cognito `user` group, and adding it to the authorizer allow-list, waits for that need. Keys can already be stored as `user` without a pool group.
 
-Audit → API keys gains the same field. Create chooses the group. An existing key can be moved to another group. The name, secret, and expiry stay fixed after create. Revoke stays as it is.
+The API key screen labels the field Group. Create chooses the group. An existing key can move between the groups that do not change its money access. Name, secret, and expiry stay fixed. Revoke stays as it is.
 
-Rules for a change:
+Phase 3 does not move an admin key onto Manager or Instructor, and does not clear `billing_enabled`. Those moves are phase 4.
 
-- The caller has the Access scope.
-- The caller cannot change their own user's group. Today the API blocks clearing your own group and still allows a switch from Admin to Manager. After this, the signed-in admin's group stays unchanged.
-- The caller cannot change the group of the API key presented on the request.
-- The caller cannot disable or delete their own user. That rule already exists.
+## Enforcement
 
-A person's new group takes effect when their token refreshes, because the group is a claim in the Cognito token. A key's new group is read from the database on the next request. A revoked key can still pass the authorizer cache for up to five minutes, which is the current cache.
+`access_groups`, `access_scopes`, and `access_group_scopes` store the editable columns. Admin is applied in code on read, not by trusting stored ticks for that column.
 
-## How a saved checkbox is enforced
+A route registry lists every staff route, user-asset route, and partner route. Each entry has a scope, or a dependency rule from the tables above, and a discriminator when several scopes share a path. The handler denies when the caller's effective group lacks that scope. A route missing from the registry returns 403.
 
-The grid is stored in Postgres and is the source of the decision.
+Partner handlers keep `require_api_token`, the GET-only behaviour for a User group, idempotency on billing writes, and the redacted inbox serializers. The scope check is added beside those checks. It does not replace them.
 
-- `access_groups` holds the four groups. The staff rows use the Cognito group names.
-- `access_scopes` holds the rows above.
-- `access_group_scopes` holds the ticked cells.
-- The migration seeds the table in this document.
+Staff handlers keep `require_admin_identity`. The scope check runs after that. The Cognito allow-list is unchanged, so a token with no staff group still fails before the handler.
 
-A route declares the scope it requires. The handler loads the caller's group and allows the call when that group includes the scope. View routes require the view scope. Edit routes require the edit scope. Token routes and staff routes use the same table.
+New modules hold the registry, the scope check, and the Permissions handlers. `backend/src/app/api/admin.py` is 500 lines and `admin_cognito_users.py` is 475. Those files stay at or under the limit. `admin.py` remains dispatch. If registering a route would pass 500 lines, the registrations move out in that same change. Group-change audit and the self-group rule live in the new module that performs the Cognito update.
 
-Both credentials can reach a route whose scope their group includes:
+## Phases
 
-- A Cognito user calling a staff route is allowed when their group includes that scope.
-- An API key calling a token route is allowed when its group includes that scope.
-- An API key calling a staff route is allowed on the same condition. This is how an Admin key changes another user or key's group.
-- A Cognito user calling a token route is allowed on the same condition.
+Each phase is separately acceptable. Later phases do not start inside an earlier phase's pull request.
 
-The Cognito authorizer will admit all four groups. Console is what opens the app: a person whose group lacks Console receives the existing access-denied state. The API-token authorizer keeps checking that the key is active and passes the group name through. It does not cache the grid. Handlers read the grid so a saved checkbox applies on the next request.
+1. **Catalogue, no behaviour change.** Tables, seed, route registry, and tests that the registry covers every route. Read-only Permissions tab. `me/scopes` derived from the current staff group and the current key rules. `billing_enabled` still gates partner billing.
+2. **Enforce the seed.** Handlers consult the registry and re-read the key row. Default deny is on. A before-and-after matrix shows staff access and partner access unchanged, including instructor Assets listing, granted-only `/v1/user/assets`, partner inbox redaction, and partner billing still requiring `billing_enabled`.
+3. **Edit the grid and assign groups.** Hierarchy, Access fixed to Admin, self-group rules, audit rows for person group changes, and per-screen gating from `me/scopes`. Key money behaviour is unchanged.
+4. **Key money migration.** Blocked on the open question. This is the only phase that may change what an existing admin key can do.
 
-Public website routes, webhooks, and the browser-visible website key stay outside this grid.
+## What stays true through phase 3
 
-## What changes for people and keys that already exist
-
-- Manager and Instructor lose the ability to create users, create keys, and change groups. Access is on Admin only. Ticking Access for Manager would give it back, and the hierarchy would also tick it for Admin.
-- A person moved to User can sign in and cannot open the app, until Console is ticked for User.
-- An Admin key gains the staff capabilities of the Admin group, including client invoices, payments, allocations, expenses, and Access. The per-key `billing_enabled` flag is retired because billing is now scopes on the group. Keys that were created with billing left off gain those money scopes by being in Admin. That widening is a consequence of one shared Admin group: an Admin key can do what an Admin person can do.
-- A User key keeps view access to the records in the User column and does not gain edit, money, or Access.
-- Existing admin and manager people keep the staff screens they use today, including Finance. Instructor people keep those screens and still do not see ungranted files.
+- A person and a key each have one effective group.
+- User's scopes are a subset of Manager's. Instructor's scopes are a subset of Manager's. Admin holds every scope.
+- Access is Admin only.
+- The signed-in admin cannot change their own group, disable themselves, or delete themselves.
+- A User key stays read-only on the token door.
+- An admin key does not gain billing, expenses, the audit log, or Access.
+- Invoice lifecycle stays draft, issued, or void. Paid stays a derived settlement.
+- Guide publish still checks the stored object before a guide becomes public.
+- WhatsApp partner payloads omit phone numbers. Meta partner payloads omit page-scoped ids.
+- Audit `user_id` for a key remains `api-key:<id>`.
+- Plaintext tokens are shown once and are not logged.
+- Production attestation stays fail-closed.
 
 ## Non-goals
 
-- Creating, renaming, or deleting groups.
-- A scope finer than the rows in the table, such as a separate scope for voiding one invoice.
-- Changing invoice, payment, PDF, or receipt behaviour. Money scopes are a check in front of the existing handlers.
+- Letting a key call `/v1/admin` or `/v1/user`, or letting a person call `/v1/partner`.
+- A combined authorizer, a NAT path for the Cognito authorizer, or moving the token authorizer out of the VPC.
+- Creating, renaming, or deleting groups from the screen.
+- Changing token lifetimes.
+- Changing invoice, payment, PDF, or receipt behaviour.
 - Changing `organizations.partner_key`.
-- Renaming the `api_keys.scope` column.
-- Editing the signed-in admin's own group, or the key the caller is using.
+- Dropping `api_keys.scope` or `billing_enabled` in phases 1 to 3.
+- Filtering the staff Assets list by grant.
 
 ## Files
 
-Implementation will touch these areas. This pull request adds only this plan.
+Phases 1 to 3 will touch these areas. This pull request only updates the plan.
 
-- `backend/db/alembic/versions/` a new migration for the three access tables, the wider `api_keys.scope` check, and the seed.
-- `backend/db/seed/seed_data.sql` assessed for the new tables. The seed rows for scopes live in the migration. No personal data.
-- `backend/src/app/db/models/` and repositories for the access tables.
-- `backend/src/app/api/` a route catalogue that maps each staff and token route to a scope, and the shared check.
-- `backend/src/app/api/admin_cognito_users.py` and `admin_api_keys.py` for group assignment and the self rules.
-- `backend/src/app/api/admin_api_keys.py` to stop accepting `billing_enabled` on create.
-- `backend/lambda/authorizers/` so the Cognito authorizer admits the User group and the token authorizer passes the group.
-- `backend/infrastructure/` for the Cognito group, the authorizer environment, and the Permissions routes.
-- `docs/api/admin.yaml` and `docs/api/partner.yaml`.
-- `apps/admin_web` Permissions tab, the shared Group field on users and keys, and generated API types.
-- `docs/architecture/security.md`, `database-schema.md`, `lambdas.md`, and `decisions.md`.
+- A migration under `backend/db/alembic/versions/` for the three access tables and the seed. It does not drop `billing_enabled`.
+- `backend/db/seed/seed_data.sql` assessed against the new tables. Scope rows live in the migration. No personal data.
+- New model, repository, registry, and handler modules under `backend/src/app/`.
+- `docs/api/admin.yaml` for the Permissions routes, `group` on keys, and `GET /v1/admin/me/scopes`.
+- `apps/admin_web` for the tab, `me/scopes`, and the Group field.
+- `docs/architecture/security.md`, `database-schema.md`, and `decisions.md` when enforcement changes behaviour. Phase 1 records the catalogue without claiming the billing grant has moved.
 
-`backend/src/app/services/customer_billing.py` and the invoice PDF service stay unchanged. The money check wraps the existing partner and admin billing handlers.
-
-## Invariants this change preserves
-
-- A user or key has one group.
-- User's scopes are a subset of Manager's. Instructor's scopes are a subset of Manager's. Manager's scopes are a subset of Admin's.
-- The signed-in admin cannot change their own group, disable themselves, or delete themselves.
-- A key cannot change its own group.
-- Console and Access remain on the Admin group.
-- A User key remains read-only unless a checkbox in the User column says otherwise.
-- Invoice lifecycle stays draft, issued, or void. Paid remains a derived settlement.
-- Guide publish still checks the stored object before a guide becomes public.
-- WhatsApp payloads still omit phone numbers. Messenger and Instagram payloads still omit page-scoped ids.
-- Audit `user_id` for a key remains `api-key:<id>`.
-- Plaintext API tokens are still shown once and are not logged.
-- Production attestation stays fail-closed.
+`customer_billing.py` and the invoice PDF service stay unchanged.
 
 ## Done when
 
-The implementation is done when all of the following pass:
+Phase 2 is done when a test proves every route in `docs/api/admin.yaml`, `docs/api/partner.yaml`, and `/v1/user/assets` is in the registry, and a second test records the before-and-after matrix for a Manager, an Instructor, an Admin person, an admin key with `billing_enabled` false, an admin key with `billing_enabled` true, and a user key.
 
-- `pytest` for the access-grid API, the hierarchy rules, the self-group rules, a User key blocked on an edit route, an Admin key allowed on a staff route it has a scope for, and an instructor still limited to granted files.
-- `pre-commit run ruff --files`, `ruff-format`, `check-file-length`, and `check-pii` on the touched Python files.
+Also required for the phase that introduces them:
+
+- `pytest tests/test_alembic_revision_contract.py`
+- `npm run test:infra` in `backend/infrastructure`
+- A redaction test for the person group-change audit row and for `key_hash` on key audit payloads
+- `pre-commit run ruff`, `ruff-format`, `check-file-length`, and `check-pii` on the touched Python files
 - `node scripts/check-cdk-admin-api-routes.mjs`
-- OpenAPI lint for `docs/api/admin.yaml` and `docs/api/partner.yaml`.
-- Admin web `npm run generate:admin-api-types`, `npm run check:admin-api-types`, and vitest for the Permissions tab and the Group fields.
-- A browser pass of Audit → Permissions: tick a scope for User and see Manager and Admin tick with it; clear it on Manager and see User and Instructor clear; confirm the signed-in admin cannot change their own group.
-
-No seed change beyond the migration's scope rows. Say that in the implementation pull request.
+- OpenAPI lint for the changed specs
+- Admin web `npm run generate:admin-api-types`, `npm run check:admin-api-types`, and vitest for the Permissions tab
+- A browser pass of the tab: Admin is disabled and full; ticking User ticks Manager; clearing Manager clears User and Instructor; the signed-in admin cannot change their own group
 
 ## Rollback
 
-Revert the route registration and the authorizer allow-list, then drop the migration: drop `access_group_scopes`, `access_scopes`, and `access_groups`, and restore the `api_keys.scope` check to `admin` and `user`. Keys moved to Manager or Instructor need a mapped value before that check returns. People placed only in the Cognito `user` group lose staff access when that group leaves the authorizer allow-list, which is the same outcome as Console being off.
+Phases 1 to 3 add tables and do not drop `billing_enabled`. The column stays populated. Rollback drops `access_group_scopes`, `access_scopes`, and `access_groups`, and the handlers go back to today's group and `billing_enabled` checks. Key values are still `admin` or `user`. No backup restore is required.
 
-Issued invoices and payments already written stay in the database. `billing_enabled` comes back with the reverted migration, and its previous values have to be restored from the backup taken before the migration runs.
+Phase 4, if it runs, still does not drop `billing_enabled`. Handlers stop reading it only while that phase is in place. Rollback of phase 4 points the handlers at the column again. Keys are not left without a stored money flag.
+
+This plan does not move existing keys to Manager or Instructor. There is no reverse mapping for that move because the move is not in the plan.
 
 ## Open questions
 
-None. The grid, the hierarchy, and the retirement of `billing_enabled` are the plan. Implementation waits for an explicit acceptance of this document.
+One question blocks phase 4. Phases 1 to 3 do not depend on it.
+
+Existing admin keys are `scope=admin` plus a separate `billing_enabled` flag. No group in the grid is "record edit, no money": Manager and Instructor include client invoices because those people use Finance today, and Admin holds every scope. Putting those keys in Admin would give them partner billing they never opted into, which reverses the grant recorded in `docs/plans/partner-billing-api.md` and `docs/architecture/decisions.md`.
+
+Choose one:
+
+1. **Accept the widening.** An admin key gains partner billing. `billing_enabled` stops being read. Expenses, the audit log, and Access stay unreachable because keys stay on the token door.
+2. **Add an Integration group.** Recommended. Keys with `billing_enabled` false move to Integration. That column has the token-door record edits a current admin key has, and it has no money scopes. It sits under Manager, so it cannot outrank Manager. People are not seeded into it. Keys with `billing_enabled` true stay on Admin and gain partner billing, which they already have. Access stays Admin-only in code, so Integration cannot be given Access.
+3. **Re-issue keys.** Existing keys keep `scope` and `billing_enabled` until an operator revokes them and creates a new key. New keys use the grid. Old keys never change permission in a migration.
+
+Until one of these is chosen, phase 4 does not start, and partner billing keeps requiring `billing_enabled`.
