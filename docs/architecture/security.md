@@ -301,7 +301,7 @@ Messenger, and Instagram conversation reads, plus CRM contacts). They are
 distinct from the browser-visible website `x-api-key`.
 
 - Tokens use prefix `esk_` and are stored as PBKDF2-HMAC-SHA256 digests in `api_keys`.
-- Scopes: `admin` (full access on token-protected routes) and `user` (GET only).
+- Scopes follow the shared grid. Admin, Manager, and Instructor include partner billing. A user key is GET only. Expenses, the audit log, and Access stay on the staff door.
 - A VPC Lambda authorizer (`ApiTokenAuthorizerFunction`) validates
   `Authorization: Bearer`. Results are cached for 5 minutes.
 - Plaintext is shown once at create (`POST /v1/admin/api-keys`) and is never
@@ -340,11 +340,11 @@ distinct from the browser-visible website `x-api-key`.
   partner routes return 404 before the scope check. `GET /v1/admin/me/scopes`
   and `GET`/`PUT /v1/admin/access-scopes` are the read and save routes. A
   grid save is visible in this process immediately and in other processes
-  within 45 seconds. The authorizer cache is still 300 seconds; handlers
-  re-read the key on each request. `PARTNER_TOKEN_WRITES_ENABLED=false`
-  turns off every partner token write. The admin Lambda environment is at
-  the 3900-byte soft limit, so this variable is not set on the function.
-  Unset means writes stay allowed.
+  within 45 seconds. The Permissions tab reads the table directly. The
+  authorizer cache is still 300 seconds; handlers re-read the key on each
+  request. Stack parameter `PartnerTokenWritesEnabled` sets
+  `PARTNER_TOKEN_WRITES_ENABLED`. `false` turns off every partner token
+  write. Unset means writes stay allowed.
 
 ### Public WWW API key model
 

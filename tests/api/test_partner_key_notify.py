@@ -11,6 +11,8 @@ from app.api.partner.key_notify import _reported_at, report_partner_outcome
 from app.api.partner.token_auth import require_api_token
 from app.exceptions import AuthenticationError, AuthorizationError
 
+pytestmark = pytest.mark.seed_grants
+
 
 @pytest.fixture(autouse=True)
 def _clear_reports() -> None:

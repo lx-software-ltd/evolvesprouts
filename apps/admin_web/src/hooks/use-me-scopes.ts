@@ -3,22 +3,27 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { getMeScopes } from '@/lib/access-api';
+import { AdminApiError } from '@/lib/api-admin-client';
 import { getAdminQueryClient } from '@/lib/admin-query-client';
 
 export interface MeScopesState {
   loaded: boolean;
   failed: boolean;
+  retryable: boolean;
   group: string;
   scopes: string[];
   access: boolean;
+  reload: () => void;
 }
 
 const EMPTY: MeScopesState = {
   loaded: false,
   failed: false,
+  retryable: false,
   group: '',
   scopes: [],
   access: false,
+  reload: () => undefined,
 };
 
 export const ME_SCOPES_QUERY_KEY = ['me-scopes'] as const;
@@ -31,23 +36,31 @@ export function useMeScopes(enabled: boolean): MeScopesState {
       queryKey: ME_SCOPES_QUERY_KEY,
       queryFn: ({ signal }) => getMeScopes(signal),
       enabled,
-      retry: false,
+      retry: 2,
+      retryDelay: 0,
     },
     queryClient
   );
+  const reload = () => {
+    void query.refetch();
+  };
 
-  if (!enabled || query.isPending) {
+  if (!enabled || (query.isPending && query.failureCount === 0)) {
     return EMPTY;
   }
   if (query.isError || !query.data) {
-    return { ...EMPTY, loaded: true, failed: true };
+    const denied =
+      query.error instanceof AdminApiError && query.error.statusCode < 500;
+    return { ...EMPTY, loaded: true, failed: true, retryable: !denied, reload };
   }
   return {
     loaded: true,
     failed: false,
+    retryable: false,
     group: query.data.group,
     scopes: query.data.scopes,
     access: query.data.access,
+    reload,
   };
 }
 

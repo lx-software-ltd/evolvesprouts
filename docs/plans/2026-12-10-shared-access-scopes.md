@@ -231,7 +231,7 @@ Each phase is separately acceptable. Later phases do not start inside an earlier
 - Access is Admin only.
 - The signed-in admin cannot change their own group, disable themselves, or delete themselves.
 - A User key stays read-only on the token door.
-- An admin key does not gain billing, expenses, the audit log, or Access.
+- An admin key includes partner billing. Expenses, the audit log, and Access stay on the staff door.
 - Invoice lifecycle stays draft, issued, or void. Paid stays a derived settlement.
 - Guide publish still checks the stored object before a guide becomes public.
 - WhatsApp partner payloads omit phone numbers. Meta partner payloads omit page-scoped ids.

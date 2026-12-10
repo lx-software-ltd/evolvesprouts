@@ -9,6 +9,8 @@ from app.api.partner import geographic_areas as pgeo
 from app.api.partner import locations as plocations
 from app.exceptions import AuthenticationError, AuthorizationError, NotFoundError
 
+pytestmark = pytest.mark.seed_grants
+
 
 def _token_event(
     api_gateway_event: Any,

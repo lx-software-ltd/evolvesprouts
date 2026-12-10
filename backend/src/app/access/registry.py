@@ -154,8 +154,8 @@ def reclassify_scopes(
     """Scopes for a body that changes the stored type. Both sides are required."""
     if method in {"GET", "HEAD"} or not stored:
         return None
-    old_asset = str(stored.get("asset_type") or "")
-    new_asset = str(body.get("asset_type") or "")
+    old_asset = _named(stored, "asset_type", "assetType")
+    new_asset = _named(body, "asset_type", "assetType")
     if old_asset and new_asset and old_asset != new_asset:
         return _asset_scopes(method, {}, {"asset_type": new_asset}, {})
     old_rel = str(stored.get("relationship_type") or "")
@@ -181,6 +181,8 @@ def _organisation_scopes(
         return _level(method, "vendors.view", "vendors.edit")
     if relationship == "partner":
         return _level(method, "partners.view", "partners.edit")
+    if method == "GET" and not stored and not relationship:
+        return ("organisations.view", "vendors.view", "partners.view")
     return _level(method, "organisations.view", "organisations.edit")
 
 
@@ -209,20 +211,39 @@ def _meta_scopes(
     return ("messenger.view", "instagram.view")
 
 
+def _named(mapping: Mapping[str, Any], *keys: str) -> str:
+    for key in keys:
+        raw = mapping.get(key)
+        if raw is not None and str(raw).strip():
+            return str(raw).strip()
+    return ""
+
+
+def _asset_kind(
+    query: Mapping[str, Any],
+    body: Mapping[str, Any],
+    stored: Mapping[str, str] | None,
+) -> str:
+    """Stored type wins. Otherwise accept the handler's asset_type and assetType."""
+    stored_type = _named(stored or {}, "asset_type", "assetType")
+    if stored_type:
+        return stored_type
+    return _named(query, "asset_type", "assetType") or _named(
+        body, "asset_type", "assetType"
+    )
+
+
 def _asset_scopes(
     method: str,
     query: Mapping[str, Any],
     body: Mapping[str, Any],
     stored: Mapping[str, str] | None = None,
 ) -> tuple[str, ...]:
-    asset_type = str(
-        (stored or {}).get("asset_type")
-        or query.get("asset_type")
-        or body.get("asset_type")
-        or ""
-    )
+    asset_type = _asset_kind(query, body, stored)
     if asset_type == "guide":
         return _level(method, "guides.view", "guides.edit")
+    if asset_type:
+        return _level(method, "files.view", "files.edit")
     if method == "GET":
         return ("files.view", "guides.view")
-    return ("files.edit", "guides.edit")
+    return ("files.edit",)

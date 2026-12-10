@@ -24,6 +24,20 @@ def _relationship_loader_strategies(stmt: object) -> set[tuple[str, str]]:
     return strategies
 
 
+def test_scope_filter_hides_vendors_from_organisation_view() -> None:
+    from app.db.repositories.organization import relationship_types_for_scopes
+
+    contacts = relationship_types_for_scopes(
+        organisations=True, vendors=True, partners=True
+    )
+    assert RelationshipType.VENDOR not in contacts
+    assert RelationshipType.PARTNER not in contacts
+    vendors_only = relationship_types_for_scopes(
+        organisations=False, vendors=True, partners=False
+    )
+    assert vendors_only == (RelationshipType.VENDOR,)
+
+
 def test_crm_default_relationship_tuple_excludes_vendor_and_partner() -> None:
     types = organization_module._CRM_DEFAULT_RELATIONSHIP_TYPES
     assert RelationshipType.VENDOR not in types

@@ -56,7 +56,7 @@ def test_unreadable_key_is_denied(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("app.db.engine.get_engine", _down)
     with pytest.raises(AuthorizationError, match="not valid"):
-        stored_key_group(str(uuid4()), "admin")
+        stored_key_group(str(uuid4()))
 
 
 @pytest.mark.access_fail_closed
@@ -79,7 +79,7 @@ def test_missing_and_expired_keys_are_denied(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr("app.db.engine.get_engine", lambda: object())
     monkeypatch.setattr("app.access.gate.Session", lambda _engine: _Session())
     with pytest.raises(AuthorizationError, match="revoked"):
-        stored_key_group(str(uuid4()), "admin")
+        stored_key_group(str(uuid4()))
 
     class _Expired(_Session):
         def get(self, _model: object, _key: object) -> _Row:
@@ -87,7 +87,7 @@ def test_missing_and_expired_keys_are_denied(monkeypatch: pytest.MonkeyPatch) ->
 
     monkeypatch.setattr("app.access.gate.Session", lambda _engine: _Expired())
     with pytest.raises(AuthorizationError, match="expired"):
-        stored_key_group(str(uuid4()), "admin")
+        stored_key_group(str(uuid4()))
 
 
 def test_migration_literals_match_the_catalogue() -> None:

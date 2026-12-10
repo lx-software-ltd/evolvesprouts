@@ -113,6 +113,18 @@ export function useApiKeysPanel() {
     if (editorMode !== 'create') {
       return;
     }
+    const includesBilling = scope !== 'user';
+    if (includesBilling) {
+      const confirmed = await requestConfirm({
+        title: 'Create a key with billing access?',
+        description:
+          'Admin, Manager, and Instructor include client invoices. User does not.',
+        confirmLabel: 'Create key',
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
     setIsSaving(true);
     setSaveError('');
     try {
@@ -121,6 +133,7 @@ export function useApiKeysPanel() {
         scope,
         billing_enabled: false,
         expires_at: toIsoExpiry(expiresAt),
+        confirm_money_change: includesBilling,
       });
       setCreatedToken(created.api_token);
       clearDirty();

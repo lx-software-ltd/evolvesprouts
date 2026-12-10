@@ -3,8 +3,18 @@
 import { useEffect, useState } from 'react';
 
 import { StatusBanner } from '@/components/status-banner';
+import {
+  AdminDataTable,
+  AdminDataTableBody,
+  AdminDataTableCell,
+  AdminDataTableHead,
+  AdminDataTableHeadCell,
+} from '@/components/ui/admin-data-table';
+import { Button } from '@/components/ui/button';
 import { toErrorMessage } from '@/hooks/hook-errors';
+import { invalidateMeScopes } from '@/hooks/use-me-scopes';
 import { getAccessScopes, saveAccessScopes } from '@/lib/access-api';
+import { AdminApiError } from '@/lib/api-admin-client';
 import { applyGrantToggle, type EditableGroup, type GrantCell } from '@/lib/access-grants';
 
 const GROUPS: { key: EditableGroup | 'admin'; label: string }[] = [
@@ -18,6 +28,7 @@ type Row = {
   key: string;
   label: string;
   description: string;
+  door: string;
   grants: GrantCell;
 };
 
@@ -27,6 +38,7 @@ export function PermissionsPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [loadId, setLoadId] = useState(0);
 
   useEffect(() => {
     if (!dirty) {
@@ -43,21 +55,26 @@ export function PermissionsPanel({ readOnly = false }: { readOnly?: boolean }) {
     const controller = new AbortController();
     getAccessScopes(controller.signal)
       .then((payload) => {
-        setVersion(payload.version);
+        setVersion(payload.version ?? 0);
         setRows(
           payload.scopes.map((row) => ({
             key: row.key,
             label: row.label,
             description: row.description,
+            door: row.door,
             grants: { ...row.grants },
           }))
         );
+        setDirty(false);
       })
       .catch((caught: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
         setError(toErrorMessage(caught, 'Failed to load permissions.', { honorBackendMessage: true }));
       });
     return () => controller.abort();
-  }, []);
+  }, [loadId]);
 
   const grants = Object.fromEntries(rows.map((row) => [row.key, row.grants]));
 
@@ -86,16 +103,23 @@ export function PermissionsPanel({ readOnly = false }: { readOnly?: boolean }) {
         version
       );
       setDirty(false);
-      setVersion(payload.version);
+      setVersion(payload.version ?? version);
       setRows(
         payload.scopes.map((row) => ({
           key: row.key,
           label: row.label,
           description: row.description,
+          door: row.door,
           grants: { ...row.grants },
         }))
       );
+      await invalidateMeScopes();
     } catch (caught) {
+      if (caught instanceof AdminApiError && caught.statusCode === 409) {
+        setError('The grid changed. Reloaded the latest version.');
+        setLoadId((current) => current + 1);
+        return;
+      }
       setError(toErrorMessage(caught, 'Save failed.', { honorBackendMessage: true }));
     } finally {
       setIsSaving(false);
@@ -109,59 +133,63 @@ export function PermissionsPanel({ readOnly = false }: { readOnly?: boolean }) {
           {error}
         </StatusBanner>
       ) : null}
+      {dirty ? (
+        <StatusBanner variant='info' title='Unsaved changes'>
+          Save permissions before leaving this page.
+        </StatusBanner>
+      ) : null}
       <div className='flex justify-end'>
-        <button
+        <Button
           type='button'
-          className='rounded-md bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60'
-          disabled={readOnly || isSaving || rows.length === 0}
+          variant='primary'
+          loading={isSaving}
+          disabled={readOnly || rows.length === 0}
           onClick={() => void save()}
         >
-          {isSaving ? 'Saving…' : 'Save permissions'}
-        </button>
+          Save permissions
+        </Button>
       </div>
-      <div className='overflow-x-auto rounded-lg border border-slate-200'>
-        <table className='min-w-full text-sm'>
-          <thead className='bg-slate-50 text-left text-slate-600'>
-            <tr>
-              <th className='px-3 py-2 font-medium'>Scope</th>
-              {GROUPS.map((group) => (
-                <th key={group.key} className='px-3 py-2 font-medium'>
-                  {group.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key} className='border-t border-slate-100'>
-                <td className='px-3 py-2'>
-                  <div className='font-medium text-slate-900'>{row.label}</div>
-                  <div className='text-slate-500'>{row.description}</div>
-                </td>
-                {GROUPS.map((group) => {
-                  const checked = group.key === 'admin' ? true : row.grants[group.key];
-                  return (
-                    <td key={group.key} className='px-3 py-2'>
-                      <input
-                        type='checkbox'
-                        aria-label={`${row.label} ${group.label}`}
-                        checked={checked}
-                        disabled={readOnly || group.key === 'admin'}
-                        onChange={(event) => {
-                          if (group.key === 'admin') {
-                            return;
-                          }
-                          toggle(row.key, group.key, event.target.checked);
-                        }}
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
+      <AdminDataTable tableClassName='min-w-full text-sm'>
+        <AdminDataTableHead>
+          <tr>
+            <AdminDataTableHeadCell>Scope</AdminDataTableHeadCell>
+            <AdminDataTableHeadCell>Door</AdminDataTableHeadCell>
+            {GROUPS.map((group) => (
+              <AdminDataTableHeadCell key={group.key}>{group.label}</AdminDataTableHeadCell>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </tr>
+        </AdminDataTableHead>
+        <AdminDataTableBody>
+          {rows.map((row) => (
+            <tr key={row.key}>
+              <AdminDataTableCell>
+                <div className='font-medium text-slate-900'>{row.label}</div>
+                <div className='text-slate-500'>{row.description}</div>
+              </AdminDataTableCell>
+              <AdminDataTableCell>{row.door}</AdminDataTableCell>
+              {GROUPS.map((group) => {
+                const checked = group.key === 'admin' ? true : row.grants[group.key];
+                return (
+                  <AdminDataTableCell key={group.key}>
+                    <input
+                      type='checkbox'
+                      aria-label={`${row.label} ${group.label}`}
+                      checked={checked}
+                      disabled={readOnly || group.key === 'admin'}
+                      onChange={(event) => {
+                        if (group.key === 'admin') {
+                          return;
+                        }
+                        toggle(row.key, group.key, event.target.checked);
+                      }}
+                    />
+                  </AdminDataTableCell>
+                );
+              })}
+            </tr>
+          ))}
+        </AdminDataTableBody>
+      </AdminDataTable>
     </div>
   );
 }

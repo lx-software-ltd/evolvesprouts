@@ -472,7 +472,8 @@ export interface paths {
         /**
          * Create an API token
          * @description Creates a hashed API token. The plaintext `api_token` is returned
-         *     once in this response and cannot be retrieved again.
+         *     once in this response and cannot be retrieved again. When the group
+         *     includes billing scopes, `confirm_money_change` must be true.
          */
         post: operations["postV1AdminApiKeys"];
         delete?: never;
@@ -3363,6 +3364,8 @@ export interface components {
              * @default false
              */
             billing_enabled: boolean;
+            /** @description Required when the new group includes billing scopes. */
+            confirm_money_change?: boolean;
             /** Format: date-time */
             expires_at?: string | null;
         };

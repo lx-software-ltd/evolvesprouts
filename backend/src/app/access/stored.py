@@ -20,6 +20,8 @@ _UUID = re.compile(
 
 def stored_types(path: str) -> dict[str, str]:
     """Return the stored discriminator for a route that names one row."""
+    if "whatsapp" in path.lower():
+        return {}
     if not any(
         piece in path for piece in ("/assets/", "/organizations/", "/conversations/")
     ):

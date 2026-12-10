@@ -106,6 +106,7 @@ def _create_api_key(event: Mapping[str, Any], *, actor_sub: str) -> dict[str, An
 
     expires_at = _parse_optional_expiry(body.get("expires_at"))
     billing_enabled = _parse_billing_enabled(body.get("billing_enabled"), scope)
+    _require_money_confirmation(scope, body.get("confirm_money_change"))
     generated = generate_api_key()
 
     with Session(get_engine()) as session:
@@ -175,6 +176,17 @@ def _update_api_key_group(
         session.refresh(entity)
         logger.info(f"Updated API token {resource_id} group")
         return json_response(200, _serialize_api_key(entity), event=event)
+
+
+def _require_money_confirmation(group: str, confirmed: Any) -> None:
+    if not (grants_for(group) & MONEY_SCOPE_KEYS):
+        return
+    if confirmed is True:
+        return
+    raise ValidationError(
+        "This group includes billing access",
+        field="confirm_money_change",
+    )
 
 
 def _reject_money_change(current: str, nxt: str, confirmed: Any) -> None:

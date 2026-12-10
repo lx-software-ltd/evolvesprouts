@@ -1251,7 +1251,8 @@ paths:
       summary: Create an API token
       description: |
         Creates a hashed API token. The plaintext `api_token` is returned
-        once in this response and cannot be retrieved again.
+        once in this response and cannot be retrieved again. When the group
+        includes billing scopes, `confirm_money_change` must be true.
       security:
         - AdminBearerAuth: []
       requestBody:
@@ -7739,6 +7740,10 @@ components:
           default: false
           description: >
             Stored and unread. Omitted or false leaves the column false.
+        confirm_money_change:
+          type: boolean
+          description: >
+            Required when the new group includes billing scopes.
         expires_at:
           type: string
           format: date-time

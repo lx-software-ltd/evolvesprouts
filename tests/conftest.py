@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextvars
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -22,25 +24,51 @@ from tests.helpers.db import database_url, libpq_conn_url
 __all__ = ["database_url", "libpq_conn_url"]
 
 
+_SEED_KEY_SCOPE: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "seed_key_scope", default=""
+)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
         "access_fail_closed: do not seed grants or accept a cached API key group",
     )
+    config.addinivalue_line(
+        "markers",
+        "access_real: use stored types and the database, not the seed fixture",
+    )
+    config.addinivalue_line(
+        "markers",
+        "seed_grants: load the catalogue seed and trust the authorizer group",
+    )
+
+
+def _seed_grants_requested(request: pytest.FixtureRequest) -> bool:
+    node_path = str(getattr(request.node, "path", request.fspath)).replace("\\", "/")
+    if "/tests/integration/" in f"/{node_path}":
+        return False
+    if request.node.get_closest_marker("access_fail_closed"):
+        return False
+    if request.node.get_closest_marker("access_real"):
+        return False
+    if request.node.get_closest_marker("seed_grants"):
+        return True
+    return not os.getenv("DATABASE_URL") and not os.getenv("TEST_DATABASE_URL")
 
 
 @pytest.fixture(autouse=True)
 def _unit_access_without_database(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> Iterator[None]:
-    """Unit tests use the seed. CI migrates a database the fake key ids are not in."""
+    """Opt-in seed. CI with a database runs unmarked tests against that database."""
     from app.access import gate, grants, stored
-    from app.access.catalog import SEED_GRANTS
+    from app.access.catalog import SEED_GRANTS, effective_group
+    from app.api.partner import token_auth
+    from app.exceptions import AuthorizationError
 
     grants.invalidate_grant_cache()
-    node_path = str(getattr(request.node, "path", request.fspath)).replace("\\", "/")
-    integration = "/tests/integration/" in f"/{node_path}"
-    if integration or request.node.get_closest_marker("access_fail_closed"):
+    if not _seed_grants_requested(request):
         yield
         grants.invalidate_grant_cache()
         return
@@ -48,15 +76,41 @@ def _unit_access_without_database(
     def _seed() -> dict[str, set[str]]:
         return {group: set(keys) for group, keys in SEED_GRANTS.items()}
 
-    def _fallback(_key_id: str, fallback: str) -> str:
-        return fallback
+    real_get = token_auth.get_api_token_context
+
+    def _remember(event: object) -> object:
+        context = real_get(event)  # type: ignore[arg-type]
+        if context is not None:
+            _SEED_KEY_SCOPE.set(context.scope)
+        return context
+
+    def _group(_key_id: str) -> str:
+        scope = _SEED_KEY_SCOPE.get()
+        if not scope:
+            raise AuthorizationError("API token is not valid")
+        return scope
+
+    real_caller = gate._caller_group
+
+    def _caller(event: object, path: str) -> str | None:
+        if path.startswith("/v1/partner/"):
+            authorizer: dict[str, object] = {}
+            if isinstance(event, dict):
+                request_context = event.get("requestContext")
+                if isinstance(request_context, dict):
+                    raw = request_context.get("authorizer") or {}
+                    if isinstance(raw, dict):
+                        authorizer = raw
+            return effective_group([str(authorizer.get("scope") or "")])
+        return real_caller(event, path)  # type: ignore[arg-type]
 
     monkeypatch.setattr(grants, "_load_editable", _seed)
-    monkeypatch.setattr(grants, "_grid_version", lambda: 1)
-    monkeypatch.setattr(gate, "stored_key_group", _fallback)
+    monkeypatch.setattr(token_auth, "get_api_token_context", _remember)
+    monkeypatch.setattr(token_auth, "stored_key_group", _group)
+    monkeypatch.setattr(gate, "stored_key_group", _group)
+    monkeypatch.setattr(gate, "_caller_group", _caller)
     monkeypatch.setattr(stored, "stored_types", lambda _path: {})
     monkeypatch.setattr(gate, "stored_types", lambda _path: {})
-    monkeypatch.setattr("app.api.partner.token_auth.stored_key_group", _fallback)
     yield
     grants.invalidate_grant_cache()
 

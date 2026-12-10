@@ -2078,7 +2078,6 @@ export class ApiStack extends cdk.Stack {
         COGNITO_USER_POOL_ID: userPool.userPoolId,
         COGNITO_ALLOWED_CLIENT_IDS: userPoolClient.ref,
         ADMIN_GROUP: adminGroupName,
-        INSTRUCTOR_GROUP: "instructor",
         DEPLOYMENT_STAGE: deploymentStage,
         NOMINATIM_USER_AGENT: nominatimUserAgent.valueAsString,
         NOMINATIM_REFERER: nominatimReferer.valueAsString,
@@ -2088,9 +2087,24 @@ export class ApiStack extends cdk.Stack {
       },
     });
     const partnerKeyNotifyFunction = "lxsoftware-partner-key-notify";
+    const partnerTokenWritesEnabled = new cdk.CfnParameter(
+      this,
+      "PartnerTokenWritesEnabled",
+      {
+        type: "String",
+        default: "true",
+        allowedValues: ["true", "false"],
+        description:
+          "When false, every partner token write is rejected. Unset means writes stay allowed.",
+      },
+    );
     adminFunction.addEnvironment(
       "PARTNER_KEY_NOTIFY_FUNCTION",
       partnerKeyNotifyFunction,
+    );
+    adminFunction.addEnvironment(
+      "PARTNER_TOKEN_WRITES_ENABLED",
+      partnerTokenWritesEnabled.valueAsString,
     );
     adminFunction.addToRolePolicy(
       new iam.PolicyStatement({

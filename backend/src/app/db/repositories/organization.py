@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import and_, func, literal, or_, select
@@ -70,9 +70,7 @@ def _should_skip_vendor_fuzzy_match(normalized: str) -> bool:
         return True
     if len(tokens) == 1 and tokens[0] in _GENERIC_VENDOR_NAME_TOKENS:
         return True
-    if all(t in _GENERIC_VENDOR_NAME_TOKENS for t in tokens):
-        return True
-    return False
+    return all(t in _GENERIC_VENDOR_NAME_TOKENS for t in tokens)
 
 
 _CRM_DEFAULT_RELATIONSHIP_TYPES: tuple[RelationshipType, ...] = tuple(
@@ -80,6 +78,41 @@ _CRM_DEFAULT_RELATIONSHIP_TYPES: tuple[RelationshipType, ...] = tuple(
     for rt in RelationshipType
     if rt not in (RelationshipType.VENDOR, RelationshipType.PARTNER)
 )
+
+
+def _apply_relationship_filter(
+    statement: Any, relationship_types: Sequence[RelationshipType] | None
+) -> Any:
+    if relationship_types is None:
+        return statement.where(
+            Organization.relationship_type.in_(_CRM_DEFAULT_RELATIONSHIP_TYPES)
+        )
+    if len(relationship_types) == 0:
+        return statement.where(literal(False))
+    return statement.where(
+        Organization.relationship_type.in_(tuple(relationship_types))
+    )
+
+
+def relationship_types_for_scopes(
+    *,
+    organisations: bool,
+    vendors: bool,
+    partners: bool,
+) -> tuple[RelationshipType, ...]:
+    """Unfiltered list types for the caller's organisation, vendor, and partner scopes.
+
+    organisations.view keeps the contacts list, which omits vendors and partners.
+    Without that scope, the list is only the vendor and partner types they hold.
+    """
+    if organisations:
+        return _CRM_DEFAULT_RELATIONSHIP_TYPES
+    chosen: list[RelationshipType] = []
+    if vendors:
+        chosen.append(RelationshipType.VENDOR)
+    if partners:
+        chosen.append(RelationshipType.PARTNER)
+    return tuple(chosen)
 
 
 def _is_substantial_vendor_name_for_reverse_match(normalized_vendor_name: str) -> bool:
@@ -92,9 +125,7 @@ def _is_substantial_vendor_name_for_reverse_match(normalized_vendor_name: str) -
         return False
     if len(tokens) == 1 and tokens[0] in _GENERIC_VENDOR_NAME_TOKENS:
         return False
-    if all(t in _GENERIC_VENDOR_NAME_TOKENS for t in tokens):
-        return False
-    return True
+    return not all(t in _GENERIC_VENDOR_NAME_TOKENS for t in tokens)
 
 
 OrganizationListOrder = Literal["created_desc", "name_asc"]
@@ -124,14 +155,7 @@ class OrganizationRepository(BaseRepository[Organization]):
         for Services, ``relationship_types=(RelationshipType.VENDOR,)`` for Finance.
         """
         statement = select(Organization)
-        if relationship_types is not None:
-            statement = statement.where(
-                Organization.relationship_type.in_(tuple(relationship_types))
-            )
-        else:
-            statement = statement.where(
-                Organization.relationship_type.in_(_CRM_DEFAULT_RELATIONSHIP_TYPES)
-            )
+        statement = _apply_relationship_filter(statement, relationship_types)
         if include_relationships:
             statement = statement.options(
                 selectinload(Organization.organization_tags).selectinload(
@@ -208,14 +232,7 @@ class OrganizationRepository(BaseRepository[Organization]):
         relationship_types: Sequence[RelationshipType] | None = None,
     ) -> int:
         statement = select(func.count(Organization.id))
-        if relationship_types is not None:
-            statement = statement.where(
-                Organization.relationship_type.in_(tuple(relationship_types))
-            )
-        else:
-            statement = statement.where(
-                Organization.relationship_type.in_(_CRM_DEFAULT_RELATIONSHIP_TYPES)
-            )
+        statement = _apply_relationship_filter(statement, relationship_types)
         if query:
             escaped = _escape_like_pattern(query.strip())
             pattern = f"%{escaped}%"

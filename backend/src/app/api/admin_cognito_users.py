@@ -163,8 +163,9 @@ def _update_cognito_user(
         if "name" in body
         else None
     )
+    group_supplied = "group" in body
     next_group = (
-        _parse_group(body.get("group"), required=False) if "group" in body else None
+        _parse_group(body.get("group"), required=False) if group_supplied else None
     )
     enabled = body.get("enabled") if "enabled" in body else None
     if "enabled" in body and not isinstance(enabled, bool):
@@ -172,7 +173,9 @@ def _update_cognito_user(
     previous = effective_group(
         [group for group in (current.get("groups") or []) if isinstance(group, str)]
     )
-    _reject_self_change(current, actor_sub, next_group, previous, enabled)
+    _reject_self_change(
+        current, actor_sub, next_group, previous, enabled, group_supplied=group_supplied
+    )
     if email:
         _update_attributes(
             user_pool_id,
@@ -184,7 +187,7 @@ def _update_cognito_user(
         )
     if name:
         _update_attributes(user_pool_id, username, [{"Name": "name", "Value": name}])
-    if next_group is not None and next_group != previous:
+    if group_supplied and next_group != previous:
         _replace_staff_groups(
             user_pool_id, username, current.get("groups") or [], next_group
         )
@@ -194,6 +197,12 @@ def _update_cognito_user(
             previous_group=previous,
             next_group=next_group,
             request_id=request_id(event),
+            revert=lambda: _replace_staff_groups(
+                user_pool_id,
+                username,
+                [next_group] if next_group else [],
+                previous,
+            ),
         )
     if isinstance(enabled, bool):
         _invoke(
@@ -445,10 +454,12 @@ def _reject_self_change(
     next_group: str | None,
     previous: str | None,
     enabled: Any,
+    *,
+    group_supplied: bool = False,
 ) -> None:
     if not user.get("sub") or user.get("sub") != actor_sub:
         return
-    if next_group is not None and next_group != previous:
+    if group_supplied and next_group != previous:
         raise ValidationError(_SELF_MUTATION_MESSAGE)
     if enabled is False:
         raise ValidationError(_SELF_MUTATION_MESSAGE)

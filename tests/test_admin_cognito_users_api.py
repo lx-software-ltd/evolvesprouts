@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from app.api import admin_cognito_users
+from app.exceptions import ServiceUnavailable
 from app.services.aws_proxy import AwsProxyError
 
 
@@ -312,6 +313,127 @@ def test_patch_updates_attributes_and_group(
     assert "admin_update_user_attributes" in invoked
     assert "admin_remove_user_from_group" in invoked
     assert "admin_add_user_to_group" in invoked
+
+
+def test_remove_someone_elses_staff_group(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
+) -> None:
+    actions: list[str] = []
+
+    def fake_invoke(
+        _service: str, action: str, _params: dict[str, Any]
+    ) -> dict[str, Any]:
+        actions.append(action)
+        if action == "admin_get_user":
+            return _admin_user(
+                "ada@example.com", sub="sub-ada", email="ada@example.com"
+            )
+        if action == "admin_list_groups_for_user":
+            if "admin_remove_user_from_group" in actions:
+                return {"Groups": []}
+            return {"Groups": [{"GroupName": "manager"}]}
+        if action == "admin_remove_user_from_group":
+            return {}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+    monkeypatch.setattr(
+        "app.api.admin_cognito_users.record_group_change", lambda **_kwargs: None
+    )
+    response = admin_cognito_users.handle_admin_cognito_users_request(
+        api_gateway_event(
+            method="PATCH",
+            path="/v1/admin/cognito-users/ada@example.com",
+            body=json.dumps({"group": None}),
+            authorizer_context=admin_identity,
+        ),
+        "PATCH",
+        "/v1/admin/cognito-users/ada@example.com",
+    )
+    assert response["statusCode"] == 200
+    assert "admin_remove_user_from_group" in actions
+    assert "admin_add_user_to_group" not in actions
+
+
+def test_group_audit_failure_restores_the_previous_group(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
+) -> None:
+    actions: list[str] = []
+
+    def fake_invoke(
+        _service: str, action: str, _params: dict[str, Any]
+    ) -> dict[str, Any]:
+        actions.append(action)
+        if action == "admin_get_user":
+            return _admin_user(
+                "ada@example.com", sub="sub-ada", email="ada@example.com"
+            )
+        if action == "admin_list_groups_for_user":
+            return {"Groups": [{"GroupName": "manager"}]}
+        if action in {"admin_remove_user_from_group", "admin_add_user_to_group"}:
+            return {}
+        raise AssertionError(action)
+
+    def _fail(**_kwargs: Any) -> None:
+        revert = _kwargs.get("revert")
+        if revert is not None:
+            revert()
+        raise ServiceUnavailable("Could not record the group change")
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+    monkeypatch.setattr("app.api.admin_cognito_users.record_group_change", _fail)
+    with pytest.raises(ServiceUnavailable, match="group change"):
+        admin_cognito_users.handle_admin_cognito_users_request(
+            api_gateway_event(
+                method="PATCH",
+                path="/v1/admin/cognito-users/ada@example.com",
+                body=json.dumps({"group": "instructor"}),
+                authorizer_context=admin_identity,
+            ),
+            "PATCH",
+            "/v1/admin/cognito-users/ada@example.com",
+        )
+    assert actions.count("admin_remove_user_from_group") == 2
+    assert "admin_add_user_to_group" in actions
+
+
+def test_cannot_remove_own_staff_group(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
+) -> None:
+    def fake_invoke(
+        _service: str, action: str, _params: dict[str, Any]
+    ) -> dict[str, Any]:
+        if action == "admin_get_user":
+            return _admin_user(
+                "admin@example.com",
+                sub=admin_identity["userSub"],
+                email="admin@example.com",
+            )
+        if action == "admin_list_groups_for_user":
+            return {"Groups": [{"GroupName": "admin"}]}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+    with pytest.raises(admin_cognito_users.ValidationError, match="your own user"):
+        admin_cognito_users.handle_admin_cognito_users_request(
+            api_gateway_event(
+                method="PATCH",
+                path="/v1/admin/cognito-users/admin@example.com",
+                body=json.dumps({"group": None}),
+                authorizer_context=admin_identity,
+            ),
+            "PATCH",
+            "/v1/admin/cognito-users/admin@example.com",
+        )
 
 
 def test_cannot_change_own_group(

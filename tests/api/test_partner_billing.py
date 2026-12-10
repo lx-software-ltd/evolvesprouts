@@ -12,6 +12,8 @@ from app.api.partner import billing as partner_billing
 from app.api.partner import billing_idempotency
 from app.utils import json_response
 
+pytestmark = pytest.mark.seed_grants
+
 
 def _event(
     api_gateway_event: Any,

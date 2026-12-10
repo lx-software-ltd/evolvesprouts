@@ -1492,6 +1492,15 @@ function assertPartnerKeyNotify(template: Template): void {
       `notify function env is ${JSON.stringify(variables.PARTNER_KEY_NOTIFY_FUNCTION)}`,
     );
   }
+  const writes = variables.PARTNER_TOKEN_WRITES_ENABLED as { Ref?: string };
+  if (writes?.Ref !== "PartnerTokenWritesEnabled") {
+    throw new Error(
+      `token write switch is ${JSON.stringify(variables.PARTNER_TOKEN_WRITES_ENABLED)}`,
+    );
+  }
+  if (parameters.PartnerTokenWritesEnabled?.Default !== "true") {
+    throw new Error("PartnerTokenWritesEnabled must default to true");
+  }
   const policies = JSON.stringify(template.findResources("AWS::IAM::Policy"));
   if (!policies.includes(functionName) || !policies.includes("lambda:InvokeFunction")) {
     throw new Error("admin role is missing the partner-key invoke");

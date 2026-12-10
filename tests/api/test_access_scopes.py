@@ -17,6 +17,8 @@ from app.access.registry import required_scopes
 from app.api.admin import _CANONICAL_ROUTES
 from app.exceptions import AuthorizationError
 
+pytestmark = pytest.mark.seed_grants
+
 
 def _event(
     path: str,

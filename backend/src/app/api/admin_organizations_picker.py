@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.access.gate import has_scope
 from app.api.admin_billing_common import (
     family_or_organization_bill_to_display_label,
     primary_org_contact_names,
@@ -20,7 +21,8 @@ from app.api.admin_request import (
     split_route_parts,
 )
 from app.db.engine import get_engine
-from app.db.models import Organization, RelationshipType
+from app.db.models import Organization
+from app.db.repositories.organization import relationship_types_for_scopes
 from app.utils import json_response, method_not_allowed, not_found
 from app.utils.logging import get_logger
 
@@ -68,11 +70,15 @@ def _list_organization_picker(event: Mapping[str, Any]) -> dict[str, Any]:
             )
             statement = statement.where(Organization.relationship_type == rel_type)
         else:
-            statement = statement.where(
-                Organization.relationship_type.notin_(
-                    (RelationshipType.VENDOR, RelationshipType.PARTNER)
-                )
+            allowed = relationship_types_for_scopes(
+                organisations=has_scope(event, "organisations.view"),
+                vendors=has_scope(event, "vendors.view"),
+                partners=has_scope(event, "partners.view"),
             )
+            if allowed:
+                statement = statement.where(Organization.relationship_type.in_(allowed))
+            else:
+                statement = statement.where(Organization.id.is_(None))
         statement = statement.order_by(
             Organization.name.asc(), Organization.id.asc()
         ).limit(limit)

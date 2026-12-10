@@ -40,7 +40,9 @@ describe('PermissionsPanel', () => {
     expect(admin).toBeChecked();
     expect(admin).toBeDisabled();
 
+    expect(screen.getByRole('columnheader', { name: 'Door' })).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Contacts edit User' }));
+    expect(screen.getByText('Save permissions before leaving this page.')).toBeInTheDocument();
 
     expect(screen.getByRole('checkbox', { name: 'Contacts edit User' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Contacts edit Manager' })).toBeChecked();

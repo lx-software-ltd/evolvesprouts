@@ -28,13 +28,10 @@ from app.services.asset_expense_tagging import CLIENT_DOCUMENT_TAG_NAME
 
 
 def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE pattern special characters."""
     return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class AssetRepository(BaseRepository[Asset]):
-    """Repository for Asset CRUD and access grant operations."""
-
     def __init__(self, session: Session):
         super().__init__(session, Asset)
 
@@ -92,6 +89,7 @@ class AssetRepository(BaseRepository[Asset]):
         load_tags: bool = False,
         exclude_asset_types: Sequence[AssetType] | None = None,
     ) -> Sequence[Asset]:
+        """List assets with optional filtering and cursor pagination."""
         statement = select(Asset)
         if cursor is not None:
             statement = statement.where(Asset.id > cursor)
@@ -343,6 +341,7 @@ class AssetRepository(BaseRepository[Asset]):
         return self.update(asset)
 
     def find_by_s3_key(self, s3_key: str) -> Asset | None:
+        """Return an asset that already uses this object key, if any."""
         normalized = s3_key.strip()
         if not normalized:
             return None
@@ -354,7 +353,6 @@ class AssetRepository(BaseRepository[Asset]):
         normalized_key = resource_key.strip().lower()
         if not normalized_key:
             return None
-
         statement = select(Asset).where(
             func.lower(Asset.resource_key) == normalized_key
         )
@@ -382,6 +380,7 @@ class AssetRepository(BaseRepository[Asset]):
         asset_id: UUID,
         grant_id: UUID,
     ) -> AssetAccessGrant | None:
+        """Get a grant by ID scoped to an asset."""
         statement = select(AssetAccessGrant).where(
             and_(AssetAccessGrant.asset_id == asset_id, AssetAccessGrant.id == grant_id)
         )

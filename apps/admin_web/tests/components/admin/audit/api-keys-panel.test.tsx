@@ -58,6 +58,7 @@ describe('ApiKeysPanel', () => {
     await user.type(screen.getByLabelText('Name'), 'New key');
     await user.selectOptions(screen.getByLabelText('Group'), 'admin');
     await user.click(screen.getByRole('button', { name: 'Create API key' }));
+    await user.click(screen.getByRole('button', { name: 'Create key' }));
 
     await waitFor(() => {
       expect(mockCreate).toHaveBeenCalledWith({
@@ -65,6 +66,7 @@ describe('ApiKeysPanel', () => {
         scope: 'admin',
         billing_enabled: false,
         expires_at: null,
+        confirm_money_change: true,
       });
     });
     expect(await screen.findByText(/esk_shown_once/)).toBeInTheDocument();
@@ -90,6 +92,7 @@ describe('ApiKeysPanel', () => {
     await user.type(screen.getByLabelText('Name'), 'Manager key');
     await user.selectOptions(screen.getByLabelText('Group'), 'manager');
     await user.click(screen.getByRole('button', { name: 'Create API key' }));
+    await user.click(screen.getByRole('button', { name: 'Create key' }));
 
     await waitFor(() => {
       expect(mockCreate).toHaveBeenCalledWith({
@@ -97,6 +100,7 @@ describe('ApiKeysPanel', () => {
         scope: 'manager',
         billing_enabled: false,
         expires_at: null,
+        confirm_money_change: true,
       });
     });
   });

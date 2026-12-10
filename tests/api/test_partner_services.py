@@ -7,6 +7,8 @@ import pytest
 from app.api.partner import services as pservices
 from app.exceptions import AuthenticationError, AuthorizationError
 
+pytestmark = pytest.mark.seed_grants
+
 
 def _token_event(
     api_gateway_event: Any,

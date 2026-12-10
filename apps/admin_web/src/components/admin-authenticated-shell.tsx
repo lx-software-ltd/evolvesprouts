@@ -4,7 +4,10 @@ import { useEffect, type ReactNode } from 'react';
 
 import { usePathname, useRouter } from 'next/navigation';
 
-import { AdminAccessDeniedScreen } from '@/components/admin-access-denied-screen';
+import {
+  AdminAccessDeniedScreen,
+  AdminScopesRetryScreen,
+} from '@/components/admin-access-denied-screen';
 import { AppShell } from '@/components/app-shell';
 import { useAuth } from '@/components/auth-provider';
 import { LoginScreen } from '@/components/login-screen';
@@ -55,6 +58,10 @@ export function AdminAuthenticatedShell({ children }: { children: ReactNode }) {
 
   if (status === 'authenticated_no_access') {
     return <AdminAccessDeniedScreen onSignOut={logout} />;
+  }
+
+  if (status === 'authenticated' && scopes.loaded && scopes.failed && scopes.retryable) {
+    return <AdminScopesRetryScreen onRetry={scopes.reload} onSignOut={logout} />;
   }
 
   if (status === 'authenticated' && scopes.loaded && scopes.failed) {

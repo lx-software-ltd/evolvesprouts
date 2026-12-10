@@ -75,9 +75,8 @@ def has_scope(event: Mapping[str, Any], scope_key: str) -> bool:
     return scope_key in grants_for(group)
 
 
-def stored_key_group(key_id: str, fallback: str) -> str:
+def stored_key_group(key_id: str) -> str:
     """Re-read the key's group. A missing, expired, or unreadable key is denied."""
-    del fallback
     try:
         from app.db.engine import get_engine
         from app.db.models.api_key import ApiKey
@@ -85,7 +84,7 @@ def stored_key_group(key_id: str, fallback: str) -> str:
         with Session(get_engine()) as session:
             row = session.get(ApiKey, UUID(key_id))
     except (SQLAlchemyError, RuntimeError, OSError, ValueError) as exc:
-        logger.warning(  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.logger-credential-leak
+        logger.warning(  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
             "api_key_group_reread_failed %s", type(exc).__name__
         )
         raise AuthorizationError("API token is not valid") from exc
@@ -103,11 +102,10 @@ def stored_key_group(key_id: str, fallback: str) -> str:
 def _caller_group(event: Mapping[str, Any], path: str) -> str | None:
     if path.startswith("/v1/partner/"):
         authorizer = _authorizer(event)
-        fallback = str(authorizer.get("scope") or "")
         key_id = str(authorizer.get("apiKeyId") or "")
         if not key_id:
-            return effective_group([fallback])
-        return effective_group([stored_key_group(key_id, fallback)])
+            return effective_group([str(authorizer.get("scope") or "")])
+        return effective_group([stored_key_group(key_id)])
     identity = extract_identity(event)
     return effective_group(identity.groups)
 

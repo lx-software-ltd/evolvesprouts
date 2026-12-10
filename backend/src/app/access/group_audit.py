@@ -5,6 +5,7 @@ Cognito does not write audit_log. The row stores subjects and group names.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from uuid import uuid4
 
 from app.db.audit import AuditService, set_audit_context
@@ -21,8 +22,9 @@ def record_group_change(
     previous_group: str | None,
     next_group: str | None,
     request_id: str,
+    revert: Callable[[], None] | None = None,
 ) -> None:
-    """Audit a real group change. A closed database fails the request."""
+    """Audit a real group change. A closed database rolls the group back."""
     if not target_sub or previous_group == next_group:
         return
     try:
@@ -38,4 +40,6 @@ def record_group_change(
             )
             session.commit()
     except (SQLAlchemyError, RuntimeError, OSError) as exc:
-        raise ServiceUnavailable("Access grants are unavailable") from exc
+        if revert is not None:
+            revert()
+        raise ServiceUnavailable("Could not record the group change") from exc

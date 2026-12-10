@@ -51,7 +51,7 @@ def require_api_token(event: Mapping[str, Any], method: str) -> ApiTokenContext:
         and os.getenv("PARTNER_TOKEN_WRITES_ENABLED", "true").lower() == "false"
     ):
         raise AuthorizationError("Partner token writes are disabled")
-    group = stored_key_group(context.api_key_id, context.scope)
+    group = stored_key_group(context.api_key_id)
     if group == SCOPE_USER and method != "GET":
         raise AuthorizationError("Read-only API token")
     path = event.get("path")
