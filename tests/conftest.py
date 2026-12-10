@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -14,12 +15,48 @@ for _path in (_REPO_ROOT, _BACKEND_SRC):
     if _path_str not in sys.path:
         sys.path.insert(0, _path_str)
 
-import pytest  # noqa: E402
+import pytest
 
-from tests.helpers.db import database_url, libpq_conn_url  # noqa: E402
-
+from tests.helpers.db import database_url, libpq_conn_url
 
 __all__ = ["database_url", "libpq_conn_url"]
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "access_fail_closed: do not seed grants or accept a cached API key group",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _unit_access_without_database(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    """Unit tests have no grants database. Production code fails closed."""
+    if request.node.get_closest_marker("access_fail_closed"):
+        return
+    if (
+        os.getenv("DATABASE_URL")
+        or os.getenv("DATABASE_SECRET_ARN")
+        or os.getenv("TEST_DATABASE_URL")
+    ):
+        return
+    from app.access import gate, grants, stored
+    from app.access.catalog import SEED_GRANTS
+
+    def _seed() -> dict[str, set[str]]:
+        return {group: set(keys) for group, keys in SEED_GRANTS.items()}
+
+    def _fallback(_key_id: str, fallback: str) -> str:
+        return fallback
+
+    monkeypatch.setattr(grants, "_load_editable", _seed)
+    monkeypatch.setattr(grants, "_grid_version", lambda: 1)
+    monkeypatch.setattr(gate, "stored_key_group", _fallback)
+    monkeypatch.setattr(stored, "stored_types", lambda _path: {})
+    monkeypatch.setattr(gate, "stored_types", lambda _path: {})
+    monkeypatch.setattr("app.api.partner.token_auth.stored_key_group", _fallback)
 
 
 @pytest.fixture

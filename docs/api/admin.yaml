@@ -1043,6 +1043,7 @@ paths:
           schema:
             type: string
             enum:
+              - access_group_scopes
               - api_keys
               - asset_access_grants
               - asset_share_links
@@ -1050,6 +1051,7 @@ paths:
               - assets
               - bulk_expense_import_jobs
               - calendar_manual_blocks
+              - cognito_user_group
               - completion_certificates
               - consultation_details
               - contact_tags
@@ -1283,7 +1285,8 @@ paths:
       summary: Change an API token's group
       description: |
         Sets the token group. `scope` stays as a deprecated copy of the same
-        value. A token cannot change its own group.
+        value. A revoked token cannot change group. When the move changes
+        billing scopes, `confirm_money_change` must be true.
       security:
         - AdminBearerAuth: []
       requestBody:
@@ -1296,6 +1299,8 @@ paths:
               properties:
                 group:
                   $ref: "#/components/schemas/ApiKeyScope"
+                confirm_money_change:
+                  type: boolean
       responses:
         "200":
           description: Updated token metadata.
@@ -7632,16 +7637,20 @@ components:
           $ref: "#/components/schemas/AccessScopeGrant"
     AccessScopeGrid:
       type: object
-      required: [scopes]
+      required: [scopes, version]
       properties:
+        version:
+          type: integer
         scopes:
           type: array
           items:
             $ref: "#/components/schemas/AccessScopeRow"
     AccessScopeGridUpdate:
       type: object
-      required: [grants]
+      required: [grants, version]
       properties:
+        version:
+          type: integer
         grants:
           type: object
           additionalProperties:

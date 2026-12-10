@@ -53,11 +53,13 @@ def test_hierarchy_and_unknown_names() -> None:
     assert effective_group(["instructor", "Google"]) == "instructor"
     assert effective_group(["user", "manager"]) == "manager"
     assert effective_group(["Google"]) is None
-    grants = normalize_editable_grants(
-        {"contacts.edit": {"user": True, "manager": False, "instructor": False}}
-    )
-    assert grants["contacts.edit"]["manager"] is True
-    assert grants["contacts.view"]["user"] is True
+    with pytest.raises(ValueError, match="contacts.edit manager must include"):
+        normalize_editable_grants(
+            {
+                "contacts.view": {"user": True, "manager": True, "instructor": False},
+                "contacts.edit": {"user": True, "manager": False, "instructor": False},
+            }
+        )
     with pytest.raises(ValueError, match="admin column is fixed"):
         normalize_editable_grants({"contacts.view": {"admin": False}})
 
@@ -150,7 +152,7 @@ def test_group_change_audit_omits_email_and_token(
             seen.update(kwargs)
 
     monkeypatch.setattr("app.access.group_audit.Session", lambda _engine: _Session())
-    monkeypatch.setattr("app.db.engine.get_engine", lambda: object())
+    monkeypatch.setattr("app.access.group_audit.get_engine", lambda: object())
     monkeypatch.setattr("app.access.group_audit.AuditService", _Audit)
     monkeypatch.setattr(
         "app.access.group_audit.set_audit_context", lambda *_a, **_k: None

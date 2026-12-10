@@ -403,13 +403,11 @@ def lambda_handler(event: Mapping[str, Any], context: Any) -> dict[str, Any]:
         logger.info(message, extra=log_fields)
 
         handler = _match_handler(event=event, method=method, path=path)
-        denied = access_denied_response(event, method, path)
-        if denied is not None:
-            response = denied
-        elif handler is not None:
-            response = _safe_handler(handler, event)
-        else:
+        if handler is None:
             response = not_found(event)
+        else:
+            denied = access_denied_response(event, method, path)
+            response = denied if denied is not None else _safe_handler(handler, event)
         return _timed(report_partner_outcome(event, response), started_at, cold=cold)
     finally:
         clear_request_context()

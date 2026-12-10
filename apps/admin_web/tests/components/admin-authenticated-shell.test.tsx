@@ -6,6 +6,7 @@ const mockUsePathname = vi.fn(() => '/finance');
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useRouter: () => ({ replace: vi.fn() }),
 }));
 
 const mockUseAuth = vi.fn();

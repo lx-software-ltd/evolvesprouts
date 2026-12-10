@@ -140,7 +140,7 @@ The scope is not always the path prefix. The registry carries a discriminator. A
 | --- | --- |
 | `/v1/admin/assets` and `/v1/partner/guides` when the asset type is guide | Guides |
 | `/v1/admin/assets` for any other asset | Files |
-| `/v1/user/assets` | Files, and All files skips the grant check |
+| `/v1/user/assets` | Any signed-in user. All files skips the grant check. Files view is not required. |
 | `/v1/admin/organizations` and `/v1/partner/organizations` when `relationship_type` is `vendor` | Vendors |
 | Same routes when `relationship_type` is `partner` | Partners |
 | Same routes otherwise | Organisations |
@@ -252,7 +252,7 @@ Each phase is separately acceptable. Later phases do not start inside an earlier
 
 ## Files
 
-Phases 1 to 3 will touch these areas. This pull request only updates the plan.
+The catalogue, migration, gate, and admin Permissions tab are implemented. Follow-up changes fail closed, read stored types, and audit the grid.
 
 - A migration under `backend/db/alembic/versions/` for the three access tables and the seed. It does not drop `billing_enabled`.
 - `backend/db/seed/seed_data.sql` assessed against the new tables. Scope rows live in the migration. No personal data.

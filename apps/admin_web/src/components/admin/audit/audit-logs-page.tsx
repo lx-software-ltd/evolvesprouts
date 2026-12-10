@@ -15,12 +15,14 @@ const AUDIT_VIEW_KEYS: readonly AuditView[] = ['logs', 'permissions', 'api-keys'
 
 export function AuditLogsPage() {
   const scopes = useMeScopes(true);
-  const hideAccess = scopes.loaded && !scopes.failed && !scopes.access;
+  const decided = scopes.loaded && !scopes.failed;
+  const hideKeys = decided && !scopes.access;
+  const showPermissions = !decided || scopes.access || scopes.scopes.includes('console');
   const tabItems = [
     { key: 'logs' as const, label: 'Logs' },
-    ...(hideAccess ? [] : [{ key: 'permissions' as const, label: 'Permissions' }]),
-    ...(hideAccess ? [] : [{ key: 'api-keys' as const, label: 'API keys' }]),
-    ...(hideAccess ? [] : [{ key: 'users' as const, label: 'Users' }]),
+    ...(showPermissions ? [{ key: 'permissions' as const, label: 'Permissions' }] : []),
+    ...(hideKeys ? [] : [{ key: 'api-keys' as const, label: 'API keys' }]),
+    ...(hideKeys ? [] : [{ key: 'users' as const, label: 'Users' }]),
   ];
   const [activeView, setActiveView] = useQueryTabState<AuditView>(AUDIT_VIEW_KEYS, 'logs');
 
@@ -32,11 +34,11 @@ export function AuditLogsPage() {
         activeKey={activeView}
         onChange={setActiveView}
       />
-      {activeView === 'permissions' && !hideAccess ? (
-        <PermissionsPanel />
-      ) : activeView === 'api-keys' && !hideAccess ? (
+      {activeView === 'permissions' && showPermissions ? (
+        <PermissionsPanel readOnly={decided && !scopes.access} />
+      ) : activeView === 'api-keys' && !hideKeys ? (
         <ApiKeysPanel />
-      ) : activeView === 'users' && !hideAccess ? (
+      ) : activeView === 'users' && !hideKeys ? (
         <CognitoUsersPanel />
       ) : (
         <AuditLogsPanel auditableTables={AUDITABLE_AUDIT_LOG_TABLES} />

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 from uuid import uuid4
 
@@ -9,17 +10,20 @@ from app.access.catalog import (
     ALL_SCOPE_KEYS,
     EDITABLE_GROUPS,
     SCOPES,
-    SEED_GRANTS,
     normalize_editable_grants,
 )
 from app.db.audit import AuditService, set_audit_context
 from app.db.engine import get_engine
+from app.exceptions import ConflictError, ServiceUnavailable
 from app.utils.logging import get_logger
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 logger = get_logger(__name__)
+
+_CACHE_TTL_SECONDS = 45.0
+_cache: tuple[float, dict[str, set[str]]] | None = None
 
 
 def grants_for(group_name: str) -> frozenset[str]:
@@ -28,6 +32,12 @@ def grants_for(group_name: str) -> frozenset[str]:
         return ALL_SCOPE_KEYS
     loaded = _load_editable()
     return frozenset(loaded.get(group_name, ()))
+
+
+def invalidate_grant_cache() -> None:
+    """Drop this process's grant cache after a grid save."""
+    global _cache
+    _cache = None
 
 
 def grid_payload() -> dict[str, Any]:
@@ -50,7 +60,7 @@ def grid_payload() -> dict[str, Any]:
                 "grants": grants,
             }
         )
-    return {"scopes": scopes}
+    return {"scopes": scopes, "version": _grid_version()}
 
 
 def save_grid(
@@ -58,11 +68,22 @@ def save_grid(
     *,
     actor_sub: str,
     request_id: str,
+    version: int,
 ) -> dict[str, Any]:
     """Replace Manager, Instructor, and User ticks. Admin stays the full set."""
     normalized = normalize_editable_grants(raw)
     with Session(get_engine()) as session:
         set_audit_context(session, user_id=actor_sub, request_id=request_id)
+        current = session.execute(
+            text("SELECT version FROM access_grid_revision WHERE id = 1")
+        ).scalar()
+        if int(current or 0) != version:
+            raise ConflictError("Permissions grid was saved by someone else")
+        previous = _rows_to_grants(
+            session.execute(
+                text("SELECT group_name, scope_key FROM access_group_scopes")
+            ).all()
+        )
         session.execute(text("DELETE FROM access_group_scopes"))
         for group_name in EDITABLE_GROUPS:
             for scope in SCOPES:
@@ -75,18 +96,27 @@ def save_grid(
                     ),
                     {"group_name": group_name, "scope_key": scope.key},
                 )
+        session.execute(
+            text("UPDATE access_grid_revision SET version = version + 1 WHERE id = 1")
+        )
         AuditService(session).log_custom(
             table_name="access_group_scopes",
             record_id=uuid4(),
             action="UPDATE",
-            new_values={"groups": sorted(EDITABLE_GROUPS)},
+            old_values=_audit_grants(previous),
+            new_values=_audit_grants(normalized),
             changed_fields=["group_name", "scope_key"],
         )
         session.commit()
+    invalidate_grant_cache()
     return grid_payload()
 
 
 def _load_editable() -> dict[str, set[str]]:
+    global _cache
+    now = time.monotonic()
+    if _cache is not None and now - _cache[0] < _CACHE_TTL_SECONDS:
+        return _cache[1]
     try:
         with Session(get_engine()) as session:
             rows = session.execute(
@@ -94,10 +124,41 @@ def _load_editable() -> dict[str, set[str]]:
             ).all()
     except (SQLAlchemyError, RuntimeError, OSError) as exc:
         logger.warning("access_grants_unavailable %s", type(exc).__name__)
-        return {group: set(keys) for group, keys in SEED_GRANTS.items()}
-    if not rows:
-        return {group: set(keys) for group, keys in SEED_GRANTS.items()}
+        raise ServiceUnavailable("Access grants are unavailable") from exc
+    loaded = _rows_to_grants(rows)
+    _cache = (now, loaded)
+    return loaded
+
+
+def _grid_version() -> int:
+    try:
+        with Session(get_engine()) as session:
+            current = session.execute(
+                text("SELECT version FROM access_grid_revision WHERE id = 1")
+            ).scalar()
+    except (SQLAlchemyError, RuntimeError, OSError) as exc:
+        logger.warning("access_grid_version_unavailable %s", type(exc).__name__)
+        raise ServiceUnavailable("Access grants are unavailable") from exc
+    return int(current or 0)
+
+
+def _rows_to_grants(rows: Any) -> dict[str, set[str]]:
     loaded: dict[str, set[str]] = {group: set() for group in EDITABLE_GROUPS}
     for group_name, scope_key in rows:
         loaded.setdefault(str(group_name), set()).add(str(scope_key))
     return loaded
+
+
+def _audit_grants(grants: dict[str, Any]) -> dict[str, list[str]]:
+    rendered: dict[str, list[str]] = {}
+    for group in EDITABLE_GROUPS:
+        if isinstance(next(iter(grants.values()), None), dict):
+            keys = [
+                key
+                for key, cell in grants.items()
+                if isinstance(cell, dict) and cell.get(group)
+            ]
+        else:
+            keys = sorted(grants.get(group, ()))
+        rendered[group] = sorted(str(key) for key in keys)
+    return rendered

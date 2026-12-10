@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from app.access.catalog import ACCESS_SENTINEL, effective_group
 from app.access.grants import grants_for
-from app.access.registry import AUTHENTICATED, required_scopes
+from app.access.registry import AUTHENTICATED, reclassify_scopes, required_scopes
+from app.access.stored import stored_types
 from app.api.admin_request import extract_identity
-from app.exceptions import AuthorizationError
+from app.exceptions import AppError, AuthenticationError, AuthorizationError
 from app.utils import json_response
 from app.utils.logging import get_logger
 from sqlalchemy.exc import SQLAlchemyError
@@ -28,7 +30,7 @@ def access_denied_response(
     """Return a 403 response, or None when the call may continue."""
     try:
         enforce(event, method, path)
-    except AuthorizationError as exc:
+    except AppError as exc:
         return json_response(exc.status_code, exc.to_dict(), event=event)
     return None
 
@@ -37,7 +39,8 @@ def enforce(event: Mapping[str, Any], method: str, path: str) -> None:
     """Raise when the caller's group lacks a scope for this route."""
     query = _query(event)
     body = _body(event, method)
-    needed = required_scopes(path, method, query=query, body=body)
+    stored = stored_types(path)
+    needed = required_scopes(path, method, query=query, body=body, stored=stored)
     if needed is None or needed == AUTHENTICATED:
         if needed == AUTHENTICATED and not _authenticated(event):
             raise AuthorizationError("Authenticated user is required")
@@ -45,7 +48,7 @@ def enforce(event: Mapping[str, Any], method: str, path: str) -> None:
     if needed == ():
         raise AuthorizationError("This route is not granted to any scope")
     if path.startswith("/v1/partner/") and not _authorizer(event).get("apiKeyId"):
-        return
+        raise AuthenticationError("API token is required")
     group = _caller_group(event, path)
     if group is None:
         raise AuthorizationError("No access group")
@@ -58,19 +61,23 @@ def enforce(event: Mapping[str, Any], method: str, path: str) -> None:
     held = grants_for(group)
     if not any(scope in held for scope in needed):
         raise AuthorizationError("Missing scope")
+    extra = reclassify_scopes(path, method, stored=stored, body=body)
+    if extra and not any(scope in held for scope in extra):
+        raise AuthorizationError("Missing scope")
 
 
 def has_scope(event: Mapping[str, Any], scope_key: str) -> bool:
-    """True when the staff caller's effective group includes the scope."""
-    identity = extract_identity(event)
-    group = effective_group(identity.groups)
+    """True when the caller's effective group includes the scope."""
+    path = event.get("path")
+    group = _caller_group(event, path if isinstance(path, str) else "")
     if group is None:
         return False
     return scope_key in grants_for(group)
 
 
 def stored_key_group(key_id: str, fallback: str) -> str:
-    """Re-read the key's group. A missing row or a closed database uses fallback."""
+    """Re-read the key's group. A missing, expired, or unreadable key is denied."""
+    del fallback
     try:
         from app.db.engine import get_engine
         from app.db.models.api_key import ApiKey
@@ -78,12 +85,18 @@ def stored_key_group(key_id: str, fallback: str) -> str:
         with Session(get_engine()) as session:
             row = session.get(ApiKey, UUID(key_id))
     except (SQLAlchemyError, RuntimeError, OSError, ValueError) as exc:
-        logger.warning("api_key_group_reread_failed %s", type(exc).__name__)
-        return fallback
-    if row is None:
-        return fallback
-    if row.revoked_at is not None:
+        logger.warning(  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.logger-credential-leak
+            "api_key_group_reread_failed %s", type(exc).__name__
+        )
+        raise AuthorizationError("API token is not valid") from exc
+    if row is None or row.revoked_at is not None:
         raise AuthorizationError("API token is revoked")
+    expires_at = row.expires_at
+    if expires_at is not None:
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= datetime.now(UTC):
+            raise AuthorizationError("API token is expired")
     return str(row.scope)
 
 

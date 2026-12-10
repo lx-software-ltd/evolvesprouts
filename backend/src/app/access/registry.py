@@ -22,6 +22,7 @@ def required_scopes(
     *,
     query: Mapping[str, Any] | None = None,
     body: Mapping[str, Any] | None = None,
+    stored: Mapping[str, str] | None = None,
 ) -> Decision:
     """Return scopes that allow the call, an empty tuple to deny, or None to skip."""
     normalized = path.rstrip("/") or "/"
@@ -29,11 +30,7 @@ def required_scopes(
         return None
     if normalized.startswith("/v1/user/assets"):
         return AUTHENTICATED
-    if normalized.startswith("/v1/partner/") and (
-        "/cover-image" in normalized or "discount-code-usage" in normalized
-    ):
-        return None
-    found = _match(normalized, method.upper(), query or {}, body or {})
+    found = _match(normalized, method.upper(), query or {}, body or {}, stored or {})
     if found is None:
         return ()
     return found
@@ -54,6 +51,7 @@ def _match(
     method: str,
     query: Mapping[str, Any],
     body: Mapping[str, Any],
+    stored: Mapping[str, str],
 ) -> Decision:
     if path.startswith("/v1/admin/me/scopes"):
         return ("console",)
@@ -94,7 +92,7 @@ def _match(
     if "/families" in path:
         return _level(method, "families.view", "families.edit")
     if "/organizations" in path:
-        return _organisation_scopes(method, query, body)
+        return _organisation_scopes(method, query, body, stored)
     if path.startswith("/v1/admin/whatsapp/import"):
         return ("whatsapp.import",)
     if "/whatsapp" in path:
@@ -102,7 +100,7 @@ def _match(
     if path.startswith("/v1/admin/meta/import"):
         return ("inbox.import",)
     if "/meta" in path:
-        return ("messenger.view", "instagram.view")
+        return _meta_scopes(query, stored)
     if "/geographic-areas" in path:
         return _level(method, "areas.view", "areas.edit")
     if "/locations" in path:
@@ -142,7 +140,28 @@ def _match(
     if "/guides" in path:
         return _level(method, "guides.view", "guides.edit")
     if "/assets" in path:
-        return _asset_scopes(method, query, body)
+        return _asset_scopes(method, query, body, stored)
+    return None
+
+
+def reclassify_scopes(
+    path: str,
+    method: str,
+    *,
+    stored: Mapping[str, str],
+    body: Mapping[str, Any],
+) -> tuple[str, ...] | None:
+    """Scopes for a body that changes the stored type. Both sides are required."""
+    if method in {"GET", "HEAD"} or not stored:
+        return None
+    old_asset = str(stored.get("asset_type") or "")
+    new_asset = str(body.get("asset_type") or "")
+    if old_asset and new_asset and old_asset != new_asset:
+        return _asset_scopes(method, {}, {"asset_type": new_asset}, {})
+    old_rel = str(stored.get("relationship_type") or "")
+    new_rel = str(body.get("relationship_type") or "")
+    if old_rel and new_rel and old_rel.lower() != new_rel.lower():
+        return _organisation_scopes(method, {}, {"relationship_type": new_rel}, {})
     return None
 
 
@@ -150,9 +169,13 @@ def _organisation_scopes(
     method: str,
     query: Mapping[str, Any],
     body: Mapping[str, Any],
+    stored: Mapping[str, str] | None = None,
 ) -> tuple[str, ...]:
     relationship = str(
-        query.get("relationship_type") or body.get("relationship_type") or ""
+        (stored or {}).get("relationship_type")
+        or query.get("relationship_type")
+        or body.get("relationship_type")
+        or ""
     ).lower()
     if relationship == "vendor":
         return _level(method, "vendors.view", "vendors.edit")
@@ -175,12 +198,29 @@ def _billing_scopes(path: str, method: str) -> tuple[str, ...]:
     return _level(method, "invoices.view", "invoices.edit")
 
 
+def _meta_scopes(
+    query: Mapping[str, Any], stored: Mapping[str, str]
+) -> tuple[str, ...]:
+    channel = str(stored.get("channel") or query.get("channel") or "").lower()
+    if channel in {"facebook", "messenger"}:
+        return ("messenger.view",)
+    if channel == "instagram":
+        return ("instagram.view",)
+    return ("messenger.view", "instagram.view")
+
+
 def _asset_scopes(
     method: str,
     query: Mapping[str, Any],
     body: Mapping[str, Any],
+    stored: Mapping[str, str] | None = None,
 ) -> tuple[str, ...]:
-    asset_type = str(query.get("asset_type") or body.get("asset_type") or "")
+    asset_type = str(
+        (stored or {}).get("asset_type")
+        or query.get("asset_type")
+        or body.get("asset_type")
+        or ""
+    )
     if asset_type == "guide":
         return _level(method, "guides.view", "guides.edit")
     if method == "GET":

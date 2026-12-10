@@ -60,18 +60,27 @@ def _save(event: Mapping[str, Any], identity: Any) -> dict[str, Any]:
     for key, cell in raw.items():
         if not isinstance(key, str) or not isinstance(cell, dict):
             raise ValidationError("grants entries must be objects", field="grants")
-        parsed[key] = {
-            group: bool(cell.get(group)) for group in ("manager", "instructor", "user")
-        }
+        parsed[key] = {}
+        for group in ("manager", "instructor", "user"):
+            value = cell.get(group, False)
+            if not isinstance(value, bool):
+                raise ValidationError(
+                    f"{key} {group} must be a boolean", field="grants"
+                )
+            parsed[key][group] = value
         if "admin" in cell and cell.get("admin") is not True:
             raise ValidationError("admin column is fixed", field="grants")
+    version = body.get("version")
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise ValidationError("version is required", field="version")
     try:
         normalize_editable_grants(parsed)
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         raise ValidationError(str(exc), field="grants") from exc
     payload = save_grid(
         parsed,
         actor_sub=identity.user_sub,
         request_id=request_id(event),
+        version=version,
     )
     return json_response(200, payload, event=event)

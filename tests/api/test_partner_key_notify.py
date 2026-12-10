@@ -104,11 +104,11 @@ def test_handler_reports_the_finished_denial(monkeypatch: pytest.MonkeyPatch) ->
         | {"path": "/v1/partner/billing/payments"},
         None,
     )
-    assert missing["statusCode"] == 403
+    assert missing["statusCode"] == 404
     assert readonly["statusCode"] == 403
     assert billing["statusCode"] == 400
     assert calls[0]["kind"] == "denied"
-    assert calls[0]["reason"] == "This route is not granted to any scope"
+    assert calls[0]["reason"] == "Not found"
     assert calls[1]["reason"] == "Read-only API token"
     assert "Idempotency-Key" in calls[2]["reason"]
 

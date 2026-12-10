@@ -293,6 +293,9 @@ def test_patch_updates_attributes_and_group(
         raise AssertionError(action)
 
     monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+    monkeypatch.setattr(
+        "app.api.admin_cognito_users.record_group_change", lambda **_kwargs: None
+    )
 
     response = admin_cognito_users.handle_admin_cognito_users_request(
         api_gateway_event(
@@ -343,6 +346,42 @@ def test_cannot_change_own_group(
             "PATCH",
             "/v1/admin/cognito-users/admin@example.com",
         )
+
+
+def test_self_name_edit_succeeds(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
+) -> None:
+    def fake_invoke(
+        _service: str, action: str, _params: dict[str, Any]
+    ) -> dict[str, Any]:
+        if action == "admin_get_user":
+            return _admin_user(
+                "admin@example.com",
+                sub=admin_identity["userSub"],
+                email="admin@example.com",
+                name="Before",
+            )
+        if action == "admin_list_groups_for_user":
+            return {"Groups": [{"GroupName": "admin"}]}
+        if action == "admin_update_user_attributes":
+            return {}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+    response = admin_cognito_users.handle_admin_cognito_users_request(
+        api_gateway_event(
+            method="PATCH",
+            path="/v1/admin/cognito-users/admin@example.com",
+            body=json.dumps({"name": "After"}),
+            authorizer_context=admin_identity,
+        ),
+        "PATCH",
+        "/v1/admin/cognito-users/admin@example.com",
+    )
+    assert response["statusCode"] == 200
 
 
 def test_cannot_disable_self(

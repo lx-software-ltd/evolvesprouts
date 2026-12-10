@@ -1506,6 +1506,12 @@ creating a contact-bound link. The Forms answers table is for reviewing
 submissions, so its contact control filters respondents rather than minting
 URLs.
 
+## Shared access scopes
+
+**Decision:** Cognito staff and API keys share one scope catalogue and four groups: Admin, Manager, Instructor, and User. Admin is every scope in code. The other three are ticks in `access_group_scopes`. Doors stay split. An empty grants table and a database error deny access. `GET /v1/user/assets` stays available to any signed-in user. Existing admin keys include partner billing; `billing_enabled` stays on the row and is not read. A grants change reaches other processes within 45 seconds.
+
+**Why:** One grid is easier to review than two copies, and a missing database must not restore the seed.
+
 ## Agent harness
 
 **Decision:** Cursor rules are path-scoped `.mdc` files plus short skills. `.cursorrules` is a pointer. Autonomy follows `docs/architecture/zones.md`. Repeated constraints are enforced by lint, tests, or hooks rather than by a long always-on prompt.

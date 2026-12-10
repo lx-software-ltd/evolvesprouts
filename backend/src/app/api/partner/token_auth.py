@@ -11,10 +11,12 @@ context:
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.access.gate import enforce, stored_key_group
 from app.exceptions import AuthenticationError, AuthorizationError
 from app.services.api_keys import ALLOWED_SCOPES, SCOPE_USER
 
@@ -44,8 +46,11 @@ def require_api_token(event: Mapping[str, Any], method: str) -> ApiTokenContext:
     context = get_api_token_context(event)
     if context is None:
         raise AuthenticationError("API token is required")
-    from app.access.gate import enforce, stored_key_group
-
+    if (
+        method != "GET"
+        and os.getenv("PARTNER_TOKEN_WRITES_ENABLED", "true").lower() == "false"
+    ):
+        raise AuthorizationError("Partner token writes are disabled")
     group = stored_key_group(context.api_key_id, context.scope)
     if group == SCOPE_USER and method != "GET":
         raise AuthorizationError("Read-only API token")

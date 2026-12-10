@@ -128,7 +128,9 @@ export function useCognitoUsersPanel() {
         await updateCognitoUser(selectedRow.username, {
           email: trimmedEmail,
           name: trimmedName,
-          group: nextGroup ?? null,
+          ...(nextGroup && nextGroup !== primaryStaffGroup(selectedRow.groups)
+            ? { group: nextGroup }
+            : {}),
         });
         clearDirty();
       }

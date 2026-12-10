@@ -134,9 +134,20 @@ export function useApiKeysPanel() {
   };
 
   const handleGroupChange = async (row: AdminApiKeySummary, group: ApiKeyScope) => {
+    if (row.scope === group) {
+      return;
+    }
+    const confirmed = await requestConfirm({
+      title: 'Change API key group?',
+      description: `Move “${row.name}” from ${row.scope} to ${group}. Billing access follows the group. Admin, Manager, and Instructor include client invoices. User does not.`,
+      confirmLabel: 'Change group',
+    });
+    if (!confirmed) {
+      return;
+    }
     setSaveError('');
     try {
-      await updateAdminApiKeyGroup(row.id, group);
+      await updateAdminApiKeyGroup(row.id, group, true);
       await loadKeys();
     } catch (caught) {
       setSaveError(toErrorMessage(caught, 'Group update failed.', { honorBackendMessage: true }));

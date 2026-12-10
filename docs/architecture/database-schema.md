@@ -739,9 +739,11 @@ maps legacy `note.id` to the **first** inserted row’s UUID.
 - Unique index on `key_hash`. Audited via `api_keys_audit_trigger`
   (`key_hash` is redacted in admin audit API responses).
 - Migration `0094_access_scopes` widens the scope check and adds
-  `access_groups`, `access_scopes`, and `access_group_scopes`. The migration
-  inserts the catalogue. `backend/db/seed/seed_data.sql` does not repeat it.
-  Admin ticks are not stored. `billing_enabled` stays populated.
+  `access_groups`, `access_scopes`, `access_group_scopes`, and
+  `access_grid_revision`. The catalogue is inlined in the migration.
+  `backend/db/seed/seed_data.sql` does not repeat it. Admin ticks are not
+  stored. `billing_enabled` stays populated. Downgrade maps manager and
+  instructor keys to `user`, which narrows access.
 - Migration `0093_partner_bill_guard` adds `billing_enabled` and the
   `partner_billing_idempotency` table. That table stores one row per
   `(api_key_id, idempotency_key)` for partner billing writes. A null

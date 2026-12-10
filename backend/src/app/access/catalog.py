@@ -262,7 +262,6 @@ SCOPES: tuple[ScopeDef, ...] = (
     _row(291, "allocations.edit", "Allocations", "Allocate a payment.", "both", "edit"),
     _row(300, "expenses.view", "Expenses", "View expenses.", "staff", "view"),
     _row(301, "expenses.edit", "Expenses", "Change expenses.", "staff", "edit"),
-    _row(310, "tax.view", "Tax", "View the tax-year report.", "staff", "view"),
     _row(320, "tags.view", "Tags", "View tags.", "staff", "view"),
     _row(321, "tags.edit", "Tags", "Change tags.", "staff", "edit"),
     _row(330, "forms.view", "Forms", "View form answers.", "staff", "view"),
@@ -326,31 +325,46 @@ def effective_group(groups: set[str] | list[str]) -> str | None:
     return None
 
 
+MONEY_SCOPE_KEYS = frozenset(
+    {
+        "invoices.view",
+        "invoices.edit",
+        "payments.view",
+        "payments.edit",
+        "allocations.view",
+        "allocations.edit",
+    }
+)
+
+
 def normalize_editable_grants(
     raw: dict[str, dict[str, bool]],
 ) -> dict[str, dict[str, bool]]:
-    """Apply edit-implies-view and the Manager superset rule."""
+    """Reject a grid that breaks edit-implies-view or the Manager superset."""
     unknown = set(raw) - set(SCOPE_BY_KEY)
     if unknown:
         raise ValueError("unknown scope")
     result: dict[str, dict[str, bool]] = {}
     for scope in SCOPES:
         cell = raw.get(scope.key, {})
-        result[scope.key] = {group: bool(cell.get(group)) for group in EDITABLE_GROUPS}
-        if any(cell.get(group) is False and group == "admin" for group in cell):
-            raise ValueError("admin column is fixed")
+        parsed: dict[str, bool] = {}
+        for group in EDITABLE_GROUPS:
+            value = cell.get(group, False)
+            if not isinstance(value, bool):
+                raise TypeError(f"{scope.key} {group} must be a boolean")
+            parsed[group] = value
+        result[scope.key] = parsed
         if "admin" in cell and cell.get("admin") is not True:
             raise ValueError("admin column is fixed")
     for scope in SCOPES:
-        if scope.kind != "edit":
-            continue
-        view_key = view_key_for(scope.key)
-        if view_key is None:
-            continue
+        view_key = view_key_for(scope.key) if scope.kind == "edit" else None
         for group in EDITABLE_GROUPS:
-            if result[scope.key][group]:
-                result[view_key][group] = True
-    for scope in SCOPES:
-        if result[scope.key]["instructor"] or result[scope.key]["user"]:
-            result[scope.key]["manager"] = True
+            if view_key and result[scope.key][group] and not result[view_key][group]:
+                raise ValueError(f"{scope.key} {group} requires {view_key}")
+            if (
+                group != "manager"
+                and result[scope.key][group]
+                and not result[scope.key]["manager"]
+            ):
+                raise ValueError(f"{scope.key} manager must include this scope")
     return result

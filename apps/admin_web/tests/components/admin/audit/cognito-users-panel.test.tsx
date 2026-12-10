@@ -149,7 +149,7 @@ describe('CognitoUsersPanel', () => {
     await waitFor(() => {
       expect(mockUpdate).toHaveBeenCalledWith(
         'ada@example.com',
-        expect.objectContaining({ name: 'Ada L', email: 'ada@example.com', group: 'admin' })
+        { name: 'Ada L', email: 'ada@example.com' }
       );
     });
   });

@@ -24,11 +24,12 @@ export function getAccessScopes(signal?: AbortSignal): Promise<AccessScopeGrid> 
 }
 
 export function saveAccessScopes(
-  grants: Record<string, { admin: boolean; manager: boolean; instructor: boolean; user: boolean }>
+  grants: Record<string, { admin: boolean; manager: boolean; instructor: boolean; user: boolean }>,
+  version: number
 ): Promise<AccessScopeGrid> {
   return adminApiRequest<AccessScopeGrid>({
     endpointPath: '/v1/admin/access-scopes',
     method: 'PUT',
-    body: { grants },
+    body: { grants, version },
   });
 }

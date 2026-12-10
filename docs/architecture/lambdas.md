@@ -254,6 +254,7 @@ their primary responsibilities.
   update email/name/staff group/enabled, and delete via the AWS proxy;
   callers cannot disable, delete, or remove their own staff group),
   `GET /v1/admin/audit-logs` (read-only `audit_log` history; supports filters `table`, `record_id`, `user_id`, `email`, `action`, `since`, `cursor`, `limit`; `email` resolves via Cognito `list_users`, known system-actor labels/`user_id` values, or `api_keys.name`; optional `user_email` is a Cognito email, API key name, or system-actor label),
+  `GET /v1/admin/me/scopes` and `GET`/`PUT /v1/admin/access-scopes` (the caller's scopes and the Permissions grid),
   `/v1/admin/services/*` (including `GET /v1/admin/services/instances` for
   cross-service instance listing with optional `service_id` / `service_type` /
   `contact_id` / `family_id` / `organization_id` filters; instance create/update accepts optional `cohort`, and

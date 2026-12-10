@@ -8,11 +8,10 @@ from __future__ import annotations
 from uuid import uuid4
 
 from app.db.audit import AuditService, set_audit_context
-from app.utils.logging import get_logger
+from app.db.engine import get_engine
+from app.exceptions import ServiceUnavailable
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-
-logger = get_logger(__name__)
 
 
 def record_group_change(
@@ -23,12 +22,10 @@ def record_group_change(
     next_group: str | None,
     request_id: str,
 ) -> None:
-    """Best-effort audit. A closed database does not fail the Cognito update."""
-    if not target_sub:
+    """Audit a real group change. A closed database fails the request."""
+    if not target_sub or previous_group == next_group:
         return
     try:
-        from app.db.engine import get_engine
-
         with Session(get_engine()) as session:
             set_audit_context(session, user_id=actor_sub, request_id=request_id)
             AuditService(session).log_custom(
@@ -41,4 +38,4 @@ def record_group_change(
             )
             session.commit()
     except (SQLAlchemyError, RuntimeError, OSError) as exc:
-        logger.warning("cognito_group_audit_failed %s", type(exc).__name__)
+        raise ServiceUnavailable("Access grants are unavailable") from exc

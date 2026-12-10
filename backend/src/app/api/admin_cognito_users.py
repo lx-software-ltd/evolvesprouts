@@ -155,10 +155,25 @@ def _update_cognito_user(
     user_pool_id = _require_user_pool_id()
     body = parse_body(event)
     current = _load_user(user_pool_id, username)
-    if "email" in body:
-        email = validate_email(body.get("email"))
-        if not email:
-            raise ValidationError("email is required", field="email")
+    email = validate_email(body.get("email")) if "email" in body else None
+    if "email" in body and not email:
+        raise ValidationError("email is required", field="email")
+    name = (
+        validate_string_length(body.get("name"), "name", MAX_NAME_LENGTH)
+        if "name" in body
+        else None
+    )
+    next_group = (
+        _parse_group(body.get("group"), required=False) if "group" in body else None
+    )
+    enabled = body.get("enabled") if "enabled" in body else None
+    if "enabled" in body and not isinstance(enabled, bool):
+        raise ValidationError("enabled must be a boolean", field="enabled")
+    previous = effective_group(
+        [group for group in (current.get("groups") or []) if isinstance(group, str)]
+    )
+    _reject_self_change(current, actor_sub, next_group, previous, enabled)
+    if email:
         _update_attributes(
             user_pool_id,
             username,
@@ -167,36 +182,20 @@ def _update_cognito_user(
                 {"Name": "email_verified", "Value": "true"},
             ],
         )
-    if "name" in body:
-        name = validate_string_length(body.get("name"), "name", MAX_NAME_LENGTH)
-        if name:
-            _update_attributes(
-                user_pool_id,
-                username,
-                [{"Name": "name", "Value": name}],
-            )
-    if "group" in body:
-        next_group = _parse_group(body.get("group"), required=False)
-        _reject_self_lockout(current, actor_sub)
-        previous = [
-            group for group in (current.get("groups") or []) if isinstance(group, str)
-        ]
+    if name:
+        _update_attributes(user_pool_id, username, [{"Name": "name", "Value": name}])
+    if next_group is not None and next_group != previous:
         _replace_staff_groups(
             user_pool_id, username, current.get("groups") or [], next_group
         )
         record_group_change(
             actor_sub=actor_sub,
-            target_sub=str(current.get("sub") or username),
-            previous_group=effective_group(previous),
+            target_sub=str(current.get("sub") or ""),
+            previous_group=previous,
             next_group=next_group,
             request_id=request_id(event),
         )
-    if "enabled" in body:
-        enabled = body.get("enabled")
-        if not isinstance(enabled, bool):
-            raise ValidationError("enabled must be a boolean", field="enabled")
-        if enabled is False:
-            _reject_self_mutation(current, actor_sub)
+    if isinstance(enabled, bool):
         _invoke(
             "admin_enable_user" if enabled else "admin_disable_user",
             {"UserPoolId": user_pool_id, "Username": username},
@@ -212,7 +211,7 @@ def _delete_cognito_user(
 ) -> dict[str, Any]:
     user_pool_id = _require_user_pool_id()
     current = _load_user(user_pool_id, username)
-    _reject_self_mutation(current, actor_sub)
+    _reject_self_change(current, actor_sub, None, None, False)
     _invoke("admin_delete_user", {"UserPoolId": user_pool_id, "Username": username})
     logger.info(
         "Deleted Cognito user",
@@ -440,13 +439,18 @@ def _require_user_pool_id() -> str:
     return user_pool_id
 
 
-def _reject_self_mutation(user: Mapping[str, Any], actor_sub: str) -> None:
-    if user.get("sub") and user.get("sub") == actor_sub:
+def _reject_self_change(
+    user: Mapping[str, Any],
+    actor_sub: str,
+    next_group: str | None,
+    previous: str | None,
+    enabled: Any,
+) -> None:
+    if not user.get("sub") or user.get("sub") != actor_sub:
+        return
+    if next_group is not None and next_group != previous:
         raise ValidationError(_SELF_MUTATION_MESSAGE)
-
-
-def _reject_self_lockout(user: Mapping[str, Any], actor_sub: str) -> None:
-    if user.get("sub") and user.get("sub") == actor_sub:
+    if enabled is False:
         raise ValidationError(_SELF_MUTATION_MESSAGE)
 
 

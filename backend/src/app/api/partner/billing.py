@@ -38,11 +38,7 @@ from app.api.assets.assets_storage import (
 )
 from app.api.partner.billing_email import email_issued_invoice
 from app.api.partner.billing_idempotency import apply_idempotency
-from app.api.partner.token_auth import (
-    ApiTokenContext,
-    require_api_token,
-    token_actor_sub,
-)
+from app.api.partner.token_auth import require_api_token, token_actor_sub
 from app.api.shared_request import route_has_prefix, split_route_parts
 from app.db.audit import session_with_audit
 from app.db.models.customer_invoice import CustomerInvoice
@@ -70,7 +66,6 @@ def handle_partner_billing_request(
         return not_found(event)
     if not allowed:
         return method_not_allowed(event)
-    _require_billing_access(token)
     actor = token_actor_sub(token)
     req = request_id(event)
 
@@ -117,11 +112,6 @@ def _method_allowed(parts: list[str], method: str) -> bool | None:
     if sub == "allocations" and len(parts) == 3:
         return method == "POST"
     return None
-
-
-def _require_billing_access(token: ApiTokenContext) -> None:
-    """Group scopes already decided access. The billing flag is unread."""
-    del token
 
 
 def _dispatch(

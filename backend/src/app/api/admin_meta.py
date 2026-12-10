@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.gate import has_scope
 from app.api.admin_inbox_import import handle_meta_import_jobs
 from app.api.admin_party_related import (
     conversation_contact_ids_for_party,
@@ -30,6 +31,7 @@ from app.api.inbox_common import (
 )
 from app.db.engine import get_engine
 from app.db.models.contact import contact_full_name
+from app.db.models.enums import MetaChannel
 from app.db.models.meta import MetaConversation, MetaMessage
 from app.db.repositories.meta import MetaRepository
 from app.exceptions import NotFoundError
@@ -71,6 +73,13 @@ def _list_conversations(event: Mapping[str, Any]) -> dict[str, Any]:
     limit = parse_limit(event)
     search = parse_inbox_search(query_param(event, "q"))
     channel = parse_meta_channel(query_param(event, "channel"))
+    if channel is None:
+        messenger = has_scope(event, "messenger.view")
+        instagram = has_scope(event, "instagram.view")
+        if messenger and not instagram:
+            channel = MetaChannel.FACEBOOK
+        elif instagram and not messenger:
+            channel = MetaChannel.INSTAGRAM
     contact_id, family_id, organization_id = parse_related_party_ids(event)
     cursor_last_message_at, cursor_id = parse_last_message_cursor(
         query_param(event, "cursor")

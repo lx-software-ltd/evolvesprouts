@@ -42,8 +42,7 @@ def _event(
     )
 
 
-def _allow_billing(monkeypatch: pytest.MonkeyPatch, *, enabled: bool = True) -> None:
-    del enabled
+def _allow_billing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(billing_idempotency, "claim", lambda *_a, **_k: None)
     monkeypatch.setattr(billing_idempotency, "complete", lambda *_a, **_k: None)
     monkeypatch.setattr(billing_idempotency, "abandon", lambda *_a, **_k: None)
@@ -92,7 +91,7 @@ def test_user_token_cannot_read_billing(api_gateway_event: Any) -> None:
 def test_admin_token_billing_ignores_billing_flag(
     api_gateway_event: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _allow_billing(monkeypatch, enabled=False)
+    _allow_billing(monkeypatch)
     monkeypatch.setattr(
         partner_billing,
         "list_invoices",

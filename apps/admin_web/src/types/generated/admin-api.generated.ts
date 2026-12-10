@@ -503,7 +503,8 @@ export interface paths {
         /**
          * Change an API token's group
          * @description Sets the token group. `scope` stays as a deprecated copy of the same
-         *     value. A token cannot change its own group.
+         *     value. A revoked token cannot change group. When the move changes
+         *     billing scopes, `confirm_money_change` must be true.
          */
         patch: operations["patchV1AdminApiKeysById"];
         trace?: never;
@@ -3315,9 +3316,11 @@ export interface components {
             grants: components["schemas"]["AccessScopeGrant"];
         };
         AccessScopeGrid: {
+            version: number;
             scopes: components["schemas"]["AccessScopeRow"][];
         };
         AccessScopeGridUpdate: {
+            version: number;
             grants: {
                 [key: string]: components["schemas"]["AccessScopeGrant"];
             };
@@ -6452,7 +6455,7 @@ export interface operations {
                 limit?: number;
                 /** @description Opaque continuation token from `next_cursor` for the default recent listing. */
                 cursor?: string;
-                table?: "api_keys" | "asset_access_grants" | "asset_share_links" | "asset_tags" | "assets" | "bulk_expense_import_jobs" | "calendar_manual_blocks" | "completion_certificates" | "consultation_details" | "contact_tags" | "contacts" | "customer_invoice_lines" | "customer_invoices" | "customer_payments" | "customer_receipts" | "discount_codes" | "document_counters" | "enrollments" | "event_details" | "event_ticket_tiers" | "expense_attachments" | "expenses" | "families" | "family_members" | "family_tags" | "geographic_areas" | "inbound_emails" | "instance_session_slots" | "legacy_import_refs" | "locations" | "meta_conversations" | "meta_messages" | "notes" | "organization_members" | "organization_tags" | "organizations" | "payment_allocations" | "sales_lead_events" | "sales_leads" | "service_assets" | "service_instance_organizations" | "service_instance_tags" | "service_instances" | "service_tags" | "services" | "tags" | "training_course_details" | "training_instance_details" | "whatsapp_conversations" | "whatsapp_messages";
+                table?: "access_group_scopes" | "api_keys" | "asset_access_grants" | "asset_share_links" | "asset_tags" | "assets" | "bulk_expense_import_jobs" | "calendar_manual_blocks" | "cognito_user_group" | "completion_certificates" | "consultation_details" | "contact_tags" | "contacts" | "customer_invoice_lines" | "customer_invoices" | "customer_payments" | "customer_receipts" | "discount_codes" | "document_counters" | "enrollments" | "event_details" | "event_ticket_tiers" | "expense_attachments" | "expenses" | "families" | "family_members" | "family_tags" | "geographic_areas" | "inbound_emails" | "instance_session_slots" | "legacy_import_refs" | "locations" | "meta_conversations" | "meta_messages" | "notes" | "organization_members" | "organization_tags" | "organizations" | "payment_allocations" | "sales_lead_events" | "sales_leads" | "service_assets" | "service_instance_organizations" | "service_instance_tags" | "service_instances" | "service_tags" | "services" | "tags" | "training_course_details" | "training_instance_details" | "whatsapp_conversations" | "whatsapp_messages";
                 record_id?: string;
                 user_id?: string;
                 /** @description Filter by Cognito email, API key name, or system-actor label. Values containing `@` resolve to a Cognito `sub` via `list_users`. Other values first match known system actors (`System`, `WhatsApp webhook`, `Meta webhook`, `Alembic`, `Sales daily plan schedule`, or stored ids `system`, `webhook:whatsapp`, `webhook:meta`, `alembic`, `system:sales-daily-plan`), then `api_keys.name` (case-insensitive) which becomes `api-key:<id>`. Mutually exclusive with `user_id`. When no actor matches, the response is an empty list. */
@@ -6639,6 +6642,7 @@ export interface operations {
             content: {
                 "application/json": {
                     group: components["schemas"]["ApiKeyScope"];
+                    confirm_money_change?: boolean;
                 };
             };
         };

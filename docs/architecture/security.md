@@ -334,6 +334,17 @@ distinct from the browser-visible website `x-api-key`.
   404 or 409. PDF download returns a stored issued PDF and does not upload a
   preview. CSV export, payment delete, and the dashboard bill-to lookup stay
   on Cognito admin routes. Audit rows and `confirmed_by` use `api-key:<id>`.
+- Staff and API keys share one scope grid. Admin holds every scope in code.
+  Manager, Instructor, and User ticks live in `access_group_scopes`. An empty
+  table grants nothing. A database error returns 503. Unknown admin and
+  partner routes return 404 before the scope check. `GET /v1/admin/me/scopes`
+  and `GET`/`PUT /v1/admin/access-scopes` are the read and save routes. A
+  grid save is visible in this process immediately and in other processes
+  within 45 seconds. The authorizer cache is still 300 seconds; handlers
+  re-read the key on each request. `PARTNER_TOKEN_WRITES_ENABLED=false`
+  turns off every partner token write. The admin Lambda environment is at
+  the 3900-byte soft limit, so this variable is not set on the function.
+  Unset means writes stay allowed.
 
 ### Public WWW API key model
 

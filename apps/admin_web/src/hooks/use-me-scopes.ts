@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import { getMeScopes } from '@/lib/access-api';
-import { isAbortRequestError } from '@/lib/api-admin-client';
+import { getAdminQueryClient } from '@/lib/admin-query-client';
 
 export interface MeScopesState {
   loaded: boolean;
@@ -21,33 +21,36 @@ const EMPTY: MeScopesState = {
   access: false,
 };
 
-/** Fail open: a scopes outage keeps the current screens visible. */
+export const ME_SCOPES_QUERY_KEY = ['me-scopes'] as const;
+
+/** A scopes error denies the shell. A pending request keeps the current screens. */
 export function useMeScopes(enabled: boolean): MeScopesState {
-  const [state, setState] = useState<MeScopesState>(EMPTY);
+  const queryClient = getAdminQueryClient();
+  const query = useQuery(
+    {
+      queryKey: ME_SCOPES_QUERY_KEY,
+      queryFn: ({ signal }) => getMeScopes(signal),
+      enabled,
+      retry: false,
+    },
+    queryClient
+  );
 
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    const controller = new AbortController();
-    getMeScopes(controller.signal)
-      .then((payload) => {
-        setState({
-          loaded: true,
-          failed: false,
-          group: payload.group,
-          scopes: payload.scopes,
-          access: payload.access,
-        });
-      })
-      .catch((caught: unknown) => {
-        if (isAbortRequestError(caught)) {
-          return;
-        }
-        setState({ ...EMPTY, loaded: true, failed: true });
-      });
-    return () => controller.abort();
-  }, [enabled]);
+  if (!enabled || query.isPending) {
+    return EMPTY;
+  }
+  if (query.isError || !query.data) {
+    return { ...EMPTY, loaded: true, failed: true };
+  }
+  return {
+    loaded: true,
+    failed: false,
+    group: query.data.group,
+    scopes: query.data.scopes,
+    access: query.data.access,
+  };
+}
 
-  return state;
+export function invalidateMeScopes(): Promise<void> {
+  return getAdminQueryClient().invalidateQueries({ queryKey: ME_SCOPES_QUERY_KEY });
 }

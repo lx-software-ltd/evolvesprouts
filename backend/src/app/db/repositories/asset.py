@@ -90,8 +90,8 @@ class AssetRepository(BaseRepository[Asset]):
         asset_type: AssetType | None = None,
         tag_name: str | None = None,
         load_tags: bool = False,
+        exclude_asset_types: Sequence[AssetType] | None = None,
     ) -> Sequence[Asset]:
-        """List assets with optional filtering and cursor pagination."""
         statement = select(Asset)
         if cursor is not None:
             statement = statement.where(Asset.id > cursor)
@@ -99,6 +99,8 @@ class AssetRepository(BaseRepository[Asset]):
             statement = statement.where(Asset.visibility == visibility)
         if asset_type is not None:
             statement = statement.where(Asset.asset_type == asset_type)
+        if exclude_asset_types:
+            statement = statement.where(Asset.asset_type.not_in(exclude_asset_types))
         if tag_name is not None:
             tag_subq = (
                 select(Tag.id)
@@ -341,7 +343,6 @@ class AssetRepository(BaseRepository[Asset]):
         return self.update(asset)
 
     def find_by_s3_key(self, s3_key: str) -> Asset | None:
-        """Return an asset that already uses this object key, if any."""
         normalized = s3_key.strip()
         if not normalized:
             return None
@@ -381,7 +382,6 @@ class AssetRepository(BaseRepository[Asset]):
         asset_id: UUID,
         grant_id: UUID,
     ) -> AssetAccessGrant | None:
-        """Get a grant by ID scoped to an asset."""
         statement = select(AssetAccessGrant).where(
             and_(AssetAccessGrant.asset_id == asset_id, AssetAccessGrant.id == grant_id)
         )

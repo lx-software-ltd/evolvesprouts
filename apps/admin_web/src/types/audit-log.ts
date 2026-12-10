@@ -1,6 +1,7 @@
 import type { components } from '@/types/generated/admin-api.generated';
 
 export const AUDITABLE_AUDIT_LOG_TABLES = [
+  'access_group_scopes',
   'api_keys',
   'asset_access_grants',
   'asset_share_links',
@@ -8,6 +9,7 @@ export const AUDITABLE_AUDIT_LOG_TABLES = [
   'assets',
   'bulk_expense_import_jobs',
   'calendar_manual_blocks',
+  'cognito_user_group',
   'completion_certificates',
   'consultation_details',
   'contact_tags',

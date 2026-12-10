@@ -21,15 +21,29 @@ type Row = {
   grants: GrantCell;
 };
 
-export function PermissionsPanel() {
+export function PermissionsPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [rows, setRows] = useState<Row[]>([]);
+  const [version, setVersion] = useState(0);
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   useEffect(() => {
     const controller = new AbortController();
     getAccessScopes(controller.signal)
       .then((payload) => {
+        setVersion(payload.version);
         setRows(
           payload.scopes.map((row) => ({
             key: row.key,
@@ -49,6 +63,7 @@ export function PermissionsPanel() {
 
   const toggle = (key: string, group: EditableGroup, next: boolean) => {
     const updated = applyGrantToggle(grants, key, group, next);
+    setDirty(true);
     setRows((current) => current.map((row) => ({ ...row, grants: updated[row.key] ?? row.grants })));
   };
 
@@ -67,8 +82,11 @@ export function PermissionsPanel() {
               user: row.grants.user,
             },
           ])
-        )
+        ),
+        version
       );
+      setDirty(false);
+      setVersion(payload.version);
       setRows(
         payload.scopes.map((row) => ({
           key: row.key,
@@ -95,7 +113,7 @@ export function PermissionsPanel() {
         <button
           type='button'
           className='rounded-md bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60'
-          disabled={isSaving || rows.length === 0}
+          disabled={readOnly || isSaving || rows.length === 0}
           onClick={() => void save()}
         >
           {isSaving ? 'Saving…' : 'Save permissions'}
@@ -128,7 +146,7 @@ export function PermissionsPanel() {
                         type='checkbox'
                         aria-label={`${row.label} ${group.label}`}
                         checked={checked}
-                        disabled={group.key === 'admin'}
+                        disabled={readOnly || group.key === 'admin'}
                         onChange={(event) => {
                           if (group.key === 'admin') {
                             return;

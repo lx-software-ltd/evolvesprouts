@@ -8,6 +8,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.access.catalog import MONEY_SCOPE_KEYS
+from app.access.grants import grants_for
 from app.api.admin_request import (
     encode_created_cursor,
     parse_body,
@@ -156,24 +158,38 @@ def _update_api_key_group(
     *,
     actor_sub: str,
 ) -> dict[str, Any]:
-    """Change a key's group. A key cannot change its own group."""
-    group = _requested_group(parse_body(event))
-    if _caller_key_id(event) == resource_id:
-        raise ValidationError(
-            "You cannot change your own API key",
-            field="group",
-        )
+    """Change a key's group. Money changes require an explicit confirmation."""
+    body = parse_body(event)
+    group = _requested_group(body)
     with Session(get_engine()) as session:
         set_audit_context(session, user_id=actor_sub, request_id=request_id(event))
         repo = ApiKeyRepository(session)
         entity = repo.get_by_id(parse_uuid(resource_id))
         if entity is None:
             raise NotFoundError("api-keys", resource_id)
+        if entity.revoked_at is not None:
+            raise ValidationError("Revoked API keys cannot change group", field="group")
+        _reject_money_change(str(entity.scope), group, body.get("confirm_money_change"))
         entity.scope = group
         session.commit()
         session.refresh(entity)
         logger.info(f"Updated API token {resource_id} group")
         return json_response(200, _serialize_api_key(entity), event=event)
+
+
+def _reject_money_change(current: str, nxt: str, confirmed: Any) -> None:
+    if current == nxt:
+        return
+    before = grants_for(current) & MONEY_SCOPE_KEYS
+    after = grants_for(nxt) & MONEY_SCOPE_KEYS
+    if before == after:
+        return
+    if confirmed is True:
+        return
+    raise ValidationError(
+        "This group change changes billing access",
+        field="confirm_money_change",
+    )
 
 
 def _requested_group(body: Mapping[str, Any]) -> str:
@@ -184,17 +200,6 @@ def _requested_group(body: Mapping[str, Any]) -> str:
             field="group",
         )
     return str(raw)
-
-
-def _caller_key_id(event: Mapping[str, Any]) -> str | None:
-    context = event.get("requestContext")
-    if not isinstance(context, Mapping):
-        return None
-    authorizer = context.get("authorizer")
-    if not isinstance(authorizer, Mapping):
-        return None
-    key_id = authorizer.get("apiKeyId")
-    return str(key_id) if key_id else None
 
 
 def _parse_billing_enabled(value: Any, scope: str) -> bool:
