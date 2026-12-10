@@ -275,9 +275,9 @@ def _load_user(user_pool_id: str, username: str) -> dict[str, Any]:
         name = item.get("GroupName")
         if isinstance(name, str) and name in staff:
             groups.append(name)
-    username = raw.get("Username")
+    raw_name = raw.get("Username")
     return _serialize_user(
-        username=username if isinstance(username, str) else "",
+        username=raw_name if isinstance(raw_name, str) else "",
         attributes=raw.get("UserAttributes"),
         enabled=raw.get("Enabled"),
         status=raw.get("UserStatus"),
