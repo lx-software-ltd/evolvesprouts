@@ -32,8 +32,15 @@ function formatWhen(value: string | null | undefined): string {
   return value ? formatDate(value) : '—';
 }
 
+const GROUP_OPTIONS: { value: AdminApiKeySummary['scope']; label: string }[] = [
+  { value: 'admin', label: 'Admin' },
+  { value: 'manager', label: 'Manager' },
+  { value: 'instructor', label: 'Instructor' },
+  { value: 'user', label: 'User' },
+];
+
 function scopeLabel(scope: AdminApiKeySummary['scope']): string {
-  return scope === 'admin' ? 'Admin' : 'User';
+  return GROUP_OPTIONS.find((option) => option.value === scope)?.label ?? scope;
 }
 
 function ApiKeyDraftEditor({ page }: { page: ReturnType<typeof useApiKeysPanel> }) {
@@ -63,34 +70,22 @@ function ApiKeyDraftEditor({ page }: { page: ReturnType<typeof useApiKeysPanel> 
             <Input id='api-key-name' value={page.name} onChange={(event) => page.setName(event.target.value)} />
           </AdminField>
           <AdminField
-            label='Scope'
+            label='Group'
             htmlFor='api-key-scope'
-            hint='Admin tokens can write partner routes. User tokens are read-only. Billing stays off until enabled below.'
+            hint='The group selects the scopes. User keys stay read-only on the token door.'
           >
             <Select
               id='api-key-scope'
               value={page.scope}
-              onChange={(event) => page.setScope(event.target.value === 'admin' ? 'admin' : 'user')}
+              onChange={(event) => page.setScope(event.target.value as AdminApiKeySummary['scope'])}
             >
-              <option value='user'>User (read-only)</option>
-              <option value='admin'>Admin (full access)</option>
+              {GROUP_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </Select>
           </AdminField>
-          {page.scope === 'admin' ? (
-            <AdminField
-              label='Billing'
-              htmlFor='api-key-billing'
-              hint='Issue invoices, confirm payments, refund, and allocate. Existing tokens stay off until a new key is created with this checked.'
-            >
-              <input
-                id='api-key-billing'
-                type='checkbox'
-                className='h-4 w-4 rounded border-slate-300 text-slate-900'
-                checked={page.billingEnabled}
-                onChange={(event) => page.setBillingEnabled(event.target.checked)}
-              />
-            </AdminField>
-          ) : null}
           <AdminField label='Expires at (optional)' htmlFor='api-key-expires'>
             <Input
               id='api-key-expires'
@@ -106,7 +101,13 @@ function ApiKeyDraftEditor({ page }: { page: ReturnType<typeof useApiKeysPanel> 
 }
 
 /** Keys cannot be edited after creation, so an open row is a read-only view. */
-function ApiKeyDetails({ row }: { row: AdminApiKeySummary }) {
+function ApiKeyDetails({
+  row,
+  onGroupChange,
+}: {
+  row: AdminApiKeySummary;
+  onGroupChange: (group: AdminApiKeySummary['scope']) => void;
+}) {
   const field = (label: string, id: string, value: string, span?: 2) => (
     <AdminField label={label} htmlFor={id} span={span}>
       <Input id={id} value={value} readOnly aria-readonly='true' />
@@ -116,12 +117,19 @@ function ApiKeyDetails({ row }: { row: AdminApiKeySummary }) {
     <AdminEditorPanel>
       <AdminFieldGrid columns={4}>
         {field('Name', `api-key-${row.id}-name`, row.name, 2)}
-        {field('Scope', `api-key-${row.id}-scope`, scopeLabel(row.scope))}
-        {field(
-          'Billing',
-          `api-key-${row.id}-billing`,
-          row.billing_enabled ? 'Enabled' : 'Off',
-        )}
+        <AdminField label='Group' htmlFor={`api-key-${row.id}-group`}>
+          <Select
+            id={`api-key-${row.id}-group`}
+            value={row.scope}
+            onChange={(event) => onGroupChange(event.target.value as AdminApiKeySummary['scope'])}
+          >
+            {GROUP_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </AdminField>
         {field('Expires at', `api-key-${row.id}-expires`, formatWhen(row.expires_at))}
         {field('Prefix', `api-key-${row.id}-prefix`, row.key_prefix)}
         {field('Status', `api-key-${row.id}-status`, row.status)}
@@ -182,7 +190,7 @@ export function ApiKeysPanel() {
             <AdminDataTableHeadCell className='w-10' />
             <AdminDataTableHeadCell>Name</AdminDataTableHeadCell>
             <AdminDataTableHeadCell priority='secondary'>Prefix</AdminDataTableHeadCell>
-            <AdminDataTableHeadCell priority='secondary'>Scope</AdminDataTableHeadCell>
+            <AdminDataTableHeadCell priority='secondary'>Group</AdminDataTableHeadCell>
             <AdminDataTableHeadCell priority='tertiary'>Status</AdminDataTableHeadCell>
             <AdminDataTableHeadCell priority='tertiary'>Created</AdminDataTableHeadCell>
             <AdminDataTableOperationsHeadCell />
@@ -258,7 +266,7 @@ export function ApiKeysPanel() {
                   ]}
                 />
               }
-              detail={isOpen ? <ApiKeyDetails row={row} /> : null}
+              detail={isOpen ? <ApiKeyDetails row={row} onGroupChange={(group) => void page.handleGroupChange(row, group)} /> : null}
             />
           );
         })}

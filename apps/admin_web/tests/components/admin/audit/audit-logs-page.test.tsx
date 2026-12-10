@@ -9,6 +9,11 @@ const { mockListAuditLogs, mockListApiKeys, mockListCognitoUsers, mockUseAuth } 
   mockUseAuth: vi.fn(),
 }));
 
+vi.mock('@/lib/access-api', () => ({
+  getMeScopes: () => new Promise(() => undefined),
+  getAccessScopes: () => new Promise(() => undefined),
+}));
+
 vi.mock('@/lib/audit-logs-api', () => ({
   listAuditLogs: mockListAuditLogs,
 }));

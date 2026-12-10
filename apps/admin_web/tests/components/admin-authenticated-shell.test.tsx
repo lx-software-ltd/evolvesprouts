@@ -10,6 +10,10 @@ vi.mock('next/navigation', () => ({
 
 const mockUseAuth = vi.fn();
 
+vi.mock('@/lib/access-api', () => ({
+  getMeScopes: () => new Promise(() => undefined),
+}));
+
 vi.mock('@/components/auth-provider', () => ({
   useAuth: () => mockUseAuth(),
 }));
