@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -32,18 +32,18 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.fixture(autouse=True)
 def _unit_access_without_database(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
-) -> None:
-    """Unit tests have no grants database. Production code fails closed."""
-    if request.node.get_closest_marker("access_fail_closed"):
-        return
-    if (
-        os.getenv("DATABASE_URL")
-        or os.getenv("DATABASE_SECRET_ARN")
-        or os.getenv("TEST_DATABASE_URL")
-    ):
-        return
+) -> Iterator[None]:
+    """Unit tests use the seed. CI migrates a database the fake key ids are not in."""
     from app.access import gate, grants, stored
     from app.access.catalog import SEED_GRANTS
+
+    grants.invalidate_grant_cache()
+    node_path = str(getattr(request.node, "path", request.fspath)).replace("\\", "/")
+    integration = "/tests/integration/" in f"/{node_path}"
+    if integration or request.node.get_closest_marker("access_fail_closed"):
+        yield
+        grants.invalidate_grant_cache()
+        return
 
     def _seed() -> dict[str, set[str]]:
         return {group: set(keys) for group, keys in SEED_GRANTS.items()}
@@ -57,6 +57,8 @@ def _unit_access_without_database(
     monkeypatch.setattr(stored, "stored_types", lambda _path: {})
     monkeypatch.setattr(gate, "stored_types", lambda _path: {})
     monkeypatch.setattr("app.api.partner.token_auth.stored_key_group", _fallback)
+    yield
+    grants.invalidate_grant_cache()
 
 
 @pytest.fixture

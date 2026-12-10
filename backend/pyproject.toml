@@ -51,6 +51,7 @@ extend-select = ["T201"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["T201"]
+"tests/conftest.py" = ["E402", "T201"]
 "scripts/**" = ["T201"]
 "backend/scripts/**" = ["T201"]
 ".cursor/hooks/**" = ["T201"]
