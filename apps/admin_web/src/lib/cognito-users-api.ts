@@ -126,15 +126,16 @@ export async function deleteCognitoUser(username: string): Promise<void> {
   });
 }
 
+const STAFF_RANK: readonly CognitoStaffGroup[] = ['admin', 'manager', 'instructor'];
+
 export function primaryStaffGroup(groups: readonly string[]): CognitoStaffGroup | '' {
-  if (groups.includes('admin')) {
-    return 'admin';
-  }
-  if (groups.includes('manager')) {
-    return 'manager';
-  }
-  if (groups.includes('instructor')) {
-    return 'instructor';
-  }
-  return '';
+  return STAFF_RANK.find((group) => groups.includes(group)) ?? '';
+}
+
+/** True when `candidate` sits strictly above the caller's highest staff group. */
+export function staffGroupOutranks(candidate: string, actorGroups: readonly string[]): boolean {
+  const actor = primaryStaffGroup(actorGroups);
+  const actorRank = actor ? STAFF_RANK.indexOf(actor) : STAFF_RANK.length;
+  const candidateRank = STAFF_RANK.indexOf(candidate as CognitoStaffGroup);
+  return candidateRank >= 0 && candidateRank < actorRank;
 }

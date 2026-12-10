@@ -6,7 +6,7 @@ from typing import Any, Self
 import pytest
 
 from app.api import admin_cognito_users
-from app.exceptions import ServiceUnavailable
+from app.exceptions import AuthorizationError, ServiceUnavailable
 from app.services.aws_proxy import AwsProxyError
 
 
@@ -313,6 +313,57 @@ def test_patch_updates_attributes_and_group(
     assert "admin_update_user_attributes" in invoked
     assert "admin_remove_user_from_group" in invoked
     assert "admin_add_user_to_group" in invoked
+
+
+def test_manager_cannot_change_a_group_above_their_own(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
+) -> None:
+    actions: list[str] = []
+
+    def fake_invoke(
+        _service: str, action: str, _params: dict[str, Any]
+    ) -> dict[str, Any]:
+        actions.append(action)
+        if action == "admin_get_user":
+            return _admin_user(
+                "ada@example.com", sub="sub-ada", email="ada@example.com"
+            )
+        if action == "admin_list_groups_for_user":
+            return {"Groups": [{"GroupName": "admin"}]}
+        if action == "admin_create_user":
+            return {}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+    manager = {**admin_identity, "userSub": "manager-sub", "groups": "manager"}
+    with pytest.raises(AuthorizationError, match="above your own"):
+        admin_cognito_users.handle_admin_cognito_users_request(
+            api_gateway_event(
+                method="PATCH",
+                path="/v1/admin/cognito-users/ada@example.com",
+                body=json.dumps({"group": "instructor"}),
+                authorizer_context=manager,
+            ),
+            "PATCH",
+            "/v1/admin/cognito-users/ada@example.com",
+        )
+    with pytest.raises(AuthorizationError, match="above your own"):
+        admin_cognito_users.handle_admin_cognito_users_request(
+            api_gateway_event(
+                method="POST",
+                path="/v1/admin/cognito-users",
+                body=json.dumps({"email": "ada@example.com", "group": "admin"}),
+                authorizer_context=manager,
+            ),
+            "POST",
+            "/v1/admin/cognito-users",
+        )
+    assert "admin_remove_user_from_group" not in actions
+    assert "admin_add_user_to_group" not in actions
+    assert "admin_create_user" not in actions
 
 
 def test_remove_someone_elses_staff_group(

@@ -31,6 +31,7 @@ const DEFAULT_FILTERS: CognitoUsersFilters = { name: '', email: '' };
 export function useCognitoUsersPanel() {
   const { user } = useAuth();
   const currentSub = user?.subject ?? null;
+  const actorGroups = user?.groups ?? [];
   const {
     confirmDialogProps,
     requestConfirm,
@@ -248,6 +249,7 @@ export function useCognitoUsersPanel() {
     editorIsBusy,
     rowBusy,
     currentSub,
+    actorGroups,
     isSelf,
     handleSubmit,
     handleDisable,

@@ -21,11 +21,18 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { DRAFT_RECORD_ID } from '@/hooks/use-expanded-record';
 import { useCognitoUsersPanel } from '@/hooks/use-cognito-users-panel';
-import type { CognitoStaffGroup, CognitoUserRow } from '@/lib/cognito-users-api';
+import { staffGroupOutranks, type CognitoStaffGroup, type CognitoUserRow } from '@/lib/cognito-users-api';
 import { formatDate } from '@/lib/format';
 
 const EDITOR_FORM_ID = 'cognito-users-editor-form';
 const COLUMN_COUNT = 7;
+
+const GROUP_OPTIONS: { value: CognitoStaffGroup | ''; label: string }[] = [
+  { value: '', label: 'None' },
+  { value: 'admin', label: 'Admin' },
+  { value: 'manager', label: 'Manager' },
+  { value: 'instructor', label: 'Instructor' },
+];
 
 const GROUP_LABELS: Record<CognitoStaffGroup, string> = {
   admin: 'Admin',
@@ -77,6 +84,15 @@ function enabledLabel(enabled: boolean): string {
 function CognitoUserEditor({ page }: { page: ReturnType<typeof useCognitoUsersPanel> }) {
   const isCreate = page.editorMode === 'create';
   const row = page.selectedRow;
+  const currentGroup = row
+    ? (GROUP_OPTIONS.find((option) => option.value && row.groups.includes(option.value))?.value ?? '')
+    : '';
+  const aboveCaller = currentGroup !== '' && staffGroupOutranks(currentGroup, page.actorGroups);
+  const groupLocked = !isCreate && (page.isSelf || aboveCaller);
+  const groupOptions = GROUP_OPTIONS.filter(
+    (option) =>
+      option.value === '' || option.value === currentGroup || !staffGroupOutranks(option.value, page.actorGroups)
+  );
   return (
     <AdminEditorPanel
       status={page.saveError ? <AdminInlineError>{page.saveError}</AdminInlineError> : null}
@@ -119,12 +135,14 @@ function CognitoUserEditor({ page }: { page: ReturnType<typeof useCognitoUsersPa
             <Select
               id='cognito-user-group'
               value={page.group}
+              disabled={groupLocked}
               onChange={(event) => page.setGroup(event.target.value as CognitoStaffGroup | '')}
             >
-              <option value=''>None</option>
-              <option value='admin'>Admin</option>
-              <option value='manager'>Manager</option>
-              <option value='instructor'>Instructor</option>
+              {groupOptions.map((option) => (
+                <option key={option.value || 'none'} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </Select>
           </AdminField>
           {row ? (
