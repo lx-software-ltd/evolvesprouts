@@ -56,9 +56,10 @@ def _unit_access_same_code(
 
     Grants and stored types use the application functions. Without
     DATABASE_URL those functions read a SQLite schema with the catalogue
-    seed. With DATABASE_URL they read that database. A partner call
-    re-reads the key row; the authorizer scope is inserted only when the
-    row is missing.
+    seed. With DATABASE_URL they read that database through an engine that
+    follows the URL. The application engine forces SSL, and the CI Postgres
+    does not speak it. A partner call re-reads the key row; the authorizer
+    scope is inserted only when the row is missing.
     """
     from app.access import gate, grants, stored
     from app.api.partner import token_auth
@@ -72,14 +73,19 @@ def _unit_access_same_code(
         grants.invalidate_grant_cache()
         return
 
-    sqlite_engine = None
-    if not os.getenv("DATABASE_URL"):
+    if os.getenv("DATABASE_URL"):
+        from sqlalchemy import create_engine
+
+        # The application engine forces sslmode=require. The CI Postgres
+        # does not speak SSL, so the test engine follows the URL as given.
+        engine = create_engine(os.environ["DATABASE_URL"])
+    else:
         from tests.helpers.access_db import sqlite_access_engine
 
-        sqlite_engine = sqlite_access_engine()
-        monkeypatch.setattr(gate, "_key_engine", lambda: sqlite_engine)
-        monkeypatch.setattr(grants, "get_engine", lambda: sqlite_engine)
-        monkeypatch.setattr(stored, "get_engine", lambda: sqlite_engine)
+        engine = sqlite_access_engine()
+    monkeypatch.setattr(gate, "_key_engine", lambda: engine)
+    monkeypatch.setattr(grants, "get_engine", lambda: engine)
+    monkeypatch.setattr(stored, "get_engine", lambda: engine)
     begin_key_cleanup()
 
     def _authorizer(event: object) -> dict[str, object]:
@@ -115,9 +121,8 @@ def _unit_access_same_code(
     monkeypatch.setattr(gate, "enforce", _enforce)
     monkeypatch.setattr(token_auth, "get_api_token_context", _context)
     yield
-    delete_noted_keys(gate._key_engine())
-    if sqlite_engine is not None:
-        sqlite_engine.dispose()
+    delete_noted_keys(engine)
+    engine.dispose()
     grants.invalidate_grant_cache()
 
 

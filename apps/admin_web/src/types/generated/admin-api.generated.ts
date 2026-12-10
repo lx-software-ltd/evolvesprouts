@@ -445,7 +445,7 @@ export interface paths {
         /**
          * Save the Permissions grid
          * @description Admin only. Edit implies view. Instructor or User implies Manager.
-         *     The Admin column cannot be changed.
+         *     The Admin column cannot be changed. A stale `version` returns 409.
          */
         put: operations["putV1AdminAccessScopes"];
         post?: never;
@@ -6553,6 +6553,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            /** @description The grid version is stale. Reload and save again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getV1AdminApiKeys: {
