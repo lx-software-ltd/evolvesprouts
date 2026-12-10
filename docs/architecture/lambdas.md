@@ -128,8 +128,8 @@ their primary responsibilities.
   `client_document`; `admin` tokens create a restricted guide and receive a
   presigned upload URL, then publish after the file is stored, or delete a
   guide that token created; the audit actor is `api-key:<id>`),
-  `/v1/partner/billing/*` (hashed `Authorization: Bearer`; admin token with
-  `billing_enabled` only, including GET; payloads match `/v1/admin/billing` for
+  `/v1/partner/billing/*` (hashed `Authorization: Bearer`; a key whose group
+  includes the matching billing scope, including GET; payloads match `/v1/admin/billing` for
   invoices, payments, allocations, and recent enrollments for invoicing; writes
   require `Idempotency-Key`; the audit actor is `api-key:<id>`; CSV export,
   payment delete, and the dashboard bill-to lookup stay on Cognito admin routes),

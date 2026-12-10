@@ -1,7 +1,7 @@
 # Plan: Shared access scopes
 
-**Status**: Draft. Not ready to implement. Phase 4 is blocked on the open question below.
-**Zone**: red. Enforcement touches database migrations, authorizers, and CDK. A human pairs on that work after this plan is accepted.
+**Status**: Accepted and implemented on this branch. Widening is the chosen answer to the open question.
+**Zone**: red. The implementation was approved explicitly. Doors stay split. Authorizer placement and the Cognito allow-list are unchanged.
 
 ## Goal
 
@@ -16,7 +16,7 @@ The previous draft let either credential call either route family, treated Admin
 - Keys stay on `/v1/partner`. People stay on `/v1/admin` and `/v1/user`.
 - Admin holds every scope in code. The Admin column is shown ticked and is not editable.
 - Access, the ability to change groups and edit the grid, belongs to Admin only and is not a checkbox.
-- `billing_enabled` stays on `api_keys` until the open question is decided. The first migrations do not drop it.
+- `billing_enabled` stays on `api_keys` and is not read. Admin keys gain partner billing. The column stays populated so a rollback can read it again.
 - The Cognito `user` group is not created yet. The authorizer allow-list stays `admin`, `manager`, and `instructor`.
 
 ## Words
@@ -286,16 +286,8 @@ Phase 4, if it runs, still does not drop `billing_enabled`. Handlers stop readin
 
 This plan does not move existing keys to Manager or Instructor. There is no reverse mapping for that move because the move is not in the plan.
 
-## Open questions
+## Open question
 
-One question blocks phase 4. Phases 1 to 3 do not depend on it.
+Widening is accepted. An admin key gains partner billing. `billing_enabled` stops being read and stays on the row. Expenses, the audit log, and Access stay unreachable to keys because the doors stay split. User keys stay read-only and do not include client invoices.
 
-Existing admin keys are `scope=admin` plus a separate `billing_enabled` flag. No group in the grid is "record edit, no money": Manager and Instructor include client invoices because those people use Finance today, and Admin holds every scope. Putting those keys in Admin would give them partner billing they never opted into, which reverses the grant recorded in `docs/plans/partner-billing-api.md` and `docs/architecture/decisions.md`.
-
-Choose one:
-
-1. **Accept the widening.** An admin key gains partner billing. `billing_enabled` stops being read. Expenses, the audit log, and Access stay unreachable because keys stay on the token door.
-2. **Add an Integration group.** Recommended. Keys with `billing_enabled` false move to Integration. That column has the token-door record edits a current admin key has, and it has no money scopes. It sits under Manager, so it cannot outrank Manager. People are not seeded into it. Keys with `billing_enabled` true stay on Admin and gain partner billing, which they already have. Access stays Admin-only in code, so Integration cannot be given Access.
-3. **Re-issue keys.** Existing keys keep `scope` and `billing_enabled` until an operator revokes them and creates a new key. New keys use the grid. Old keys never change permission in a migration.
-
-Until one of these is chosen, phase 4 does not start, and partner billing keeps requiring `billing_enabled`.
+The other options, an Integration group or re-issuing keys, were not taken. `docs/architecture/decisions.md` records the group check in place of the flag.
