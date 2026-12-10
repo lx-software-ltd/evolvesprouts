@@ -7,7 +7,6 @@ from typing import Any, Self
 from uuid import uuid4
 
 import pytest
-
 from app.api import admin_api_keys as aak
 from app.exceptions import AuthorizationError, ValidationError
 from app.services.api_keys import generate_api_key
@@ -201,7 +200,7 @@ def test_admin_api_keys_rejects_unknown_scope(api_gateway_event: Any) -> None:
         method="POST",
         body=json.dumps({"name": "Nope", "scope": "merge"}),
     )
-    with pytest.raises(ValidationError, match="scope must be one of"):
+    with pytest.raises(ValidationError, match="group must be one of"):
         aak.handle_admin_api_keys_request(event, "POST", "/v1/admin/api-keys")
 
 

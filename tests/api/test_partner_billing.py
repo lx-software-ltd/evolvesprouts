@@ -43,7 +43,7 @@ def _event(
 
 
 def _allow_billing(monkeypatch: pytest.MonkeyPatch, *, enabled: bool = True) -> None:
-    monkeypatch.setattr(partner_billing, "_billing_enabled", lambda _id: enabled)
+    del enabled
     monkeypatch.setattr(billing_idempotency, "claim", lambda *_a, **_k: None)
     monkeypatch.setattr(billing_idempotency, "complete", lambda *_a, **_k: None)
     monkeypatch.setattr(billing_idempotency, "abandon", lambda *_a, **_k: None)
@@ -86,13 +86,23 @@ def test_user_token_cannot_read_billing(api_gateway_event: Any) -> None:
             None,
         )
         assert response["statusCode"] == 403, path
-        assert "admin API token" in response["body"]
+        assert "Missing scope" in response["body"]
 
 
-def test_admin_token_without_billing_flag_is_forbidden(
+def test_admin_token_billing_ignores_billing_flag(
     api_gateway_event: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _allow_billing(monkeypatch, enabled=False)
+    monkeypatch.setattr(
+        partner_billing,
+        "list_invoices",
+        lambda *_a, **_k: json_response(200, {"items": []}),
+    )
+    monkeypatch.setattr(
+        partner_billing,
+        "_create_invoice_draft",
+        lambda *_a, **_k: json_response(201, {"id": "draft"}),
+    )
     get_response = lambda_handler(
         _event(api_gateway_event, "GET", "/v1/partner/billing/invoices"),
         None,
@@ -107,9 +117,8 @@ def test_admin_token_without_billing_flag_is_forbidden(
         ),
         None,
     )
-    assert get_response["statusCode"] == 403
-    assert post_response["statusCode"] == 403
-    assert "not enabled" in get_response["body"]
+    assert get_response["statusCode"] == 200
+    assert post_response["statusCode"] == 201
 
 
 def test_missing_token_is_unauthorized(api_gateway_event: Any) -> None:
@@ -278,7 +287,6 @@ def test_known_invoice_action_rejects_a_bad_uuid(
 def test_write_requires_idempotency_key(
     api_gateway_event: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(partner_billing, "_billing_enabled", lambda _id: True)
     response = lambda_handler(
         _event(
             api_gateway_event,
@@ -295,7 +303,6 @@ def test_write_requires_idempotency_key(
 def test_repeated_idempotency_key_does_not_invoke_again(
     api_gateway_event: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(partner_billing, "_billing_enabled", lambda _id: True)
     stored = {
         "statusCode": 201,
         "headers": {"Content-Type": "application/json"},

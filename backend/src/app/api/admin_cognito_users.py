@@ -8,10 +8,13 @@ from collections.abc import Mapping
 from typing import Any, NoReturn
 from urllib.parse import unquote
 
+from app.access.catalog import effective_group
+from app.access.group_audit import record_group_change
 from app.api.admin_request import (
     parse_body,
     parse_limit,
     query_param,
+    request_id,
     require_admin_identity,
     route_has_prefix,
     split_route_parts,
@@ -174,9 +177,19 @@ def _update_cognito_user(
             )
     if "group" in body:
         next_group = _parse_group(body.get("group"), required=False)
-        _reject_self_lockout(current, actor_sub, next_group=next_group)
+        _reject_self_lockout(current, actor_sub)
+        previous = [
+            group for group in (current.get("groups") or []) if isinstance(group, str)
+        ]
         _replace_staff_groups(
             user_pool_id, username, current.get("groups") or [], next_group
+        )
+        record_group_change(
+            actor_sub=actor_sub,
+            target_sub=str(current.get("sub") or username),
+            previous_group=effective_group(previous),
+            next_group=next_group,
+            request_id=request_id(event),
         )
     if "enabled" in body:
         enabled = body.get("enabled")
@@ -432,14 +445,7 @@ def _reject_self_mutation(user: Mapping[str, Any], actor_sub: str) -> None:
         raise ValidationError(_SELF_MUTATION_MESSAGE)
 
 
-def _reject_self_lockout(
-    user: Mapping[str, Any],
-    actor_sub: str,
-    *,
-    next_group: str | None,
-) -> None:
-    if next_group is not None:
-        return
+def _reject_self_lockout(user: Mapping[str, Any], actor_sub: str) -> None:
     if user.get("sub") and user.get("sub") == actor_sub:
         raise ValidationError(_SELF_MUTATION_MESSAGE)
 

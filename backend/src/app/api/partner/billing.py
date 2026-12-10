@@ -1,6 +1,6 @@
 """Token-authenticated customer billing API.
 
-Only an admin token with ``billing_enabled`` may call these routes. Writes
+Partner billing follows the key's group. ``billing_enabled`` is not read. Writes
 require ``Idempotency-Key``. Invoice email goes only to the bill-to party,
 and only when the message will actually be sent. PDF download returns an
 already stored issued PDF and does not render a preview.
@@ -12,8 +12,6 @@ import time
 from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
-
-from sqlalchemy.orm import Session
 
 from app.api.admin_billing_allocations import _create_allocation
 from app.api.admin_billing_enrollment_queries import (
@@ -47,11 +45,8 @@ from app.api.partner.token_auth import (
 )
 from app.api.shared_request import route_has_prefix, split_route_parts
 from app.db.audit import session_with_audit
-from app.db.engine import get_engine
-from app.db.models.api_key import ApiKey
 from app.db.models.customer_invoice import CustomerInvoice
-from app.exceptions import AuthorizationError, NotFoundError
-from app.services.api_keys import SCOPE_ADMIN
+from app.exceptions import NotFoundError
 from app.utils import json_response, method_not_allowed, not_found
 
 _INVOICE_ACTIONS = frozenset({"pdf", "issue", "void", "email"})
@@ -125,16 +120,8 @@ def _method_allowed(parts: list[str], method: str) -> bool | None:
 
 
 def _require_billing_access(token: ApiTokenContext) -> None:
-    if token.scope != SCOPE_ADMIN:
-        raise AuthorizationError("Billing routes require an admin API token")
-    if not _billing_enabled(token.api_key_id):
-        raise AuthorizationError("Billing is not enabled for this API token")
-
-
-def _billing_enabled(api_key_id: str) -> bool:
-    with Session(get_engine()) as session:
-        row = session.get(ApiKey, UUID(api_key_id))
-    return bool(row and row.billing_enabled)
+    """Group scopes already decided access. The billing flag is unread."""
+    del token
 
 
 def _dispatch(

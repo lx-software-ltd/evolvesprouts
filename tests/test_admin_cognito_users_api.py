@@ -311,6 +311,40 @@ def test_patch_updates_attributes_and_group(
     assert "admin_add_user_to_group" in invoked
 
 
+def test_cannot_change_own_group(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
+) -> None:
+    def fake_invoke(
+        _service: str, action: str, _params: dict[str, Any]
+    ) -> dict[str, Any]:
+        if action == "admin_get_user":
+            return _admin_user(
+                "admin@example.com",
+                sub=admin_identity["userSub"],
+                email="admin@example.com",
+            )
+        if action == "admin_list_groups_for_user":
+            return {"Groups": [{"GroupName": "admin"}]}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+
+    with pytest.raises(admin_cognito_users.ValidationError, match="your own user"):
+        admin_cognito_users.handle_admin_cognito_users_request(
+            api_gateway_event(
+                method="PATCH",
+                path="/v1/admin/cognito-users/admin@example.com",
+                body=json.dumps({"group": "manager"}),
+                authorizer_context=admin_identity,
+            ),
+            "PATCH",
+            "/v1/admin/cognito-users/admin@example.com",
+        )
+
+
 def test_cannot_disable_self(
     monkeypatch: Any,
     api_gateway_event: Any,

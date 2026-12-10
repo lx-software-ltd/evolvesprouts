@@ -1,0 +1,136 @@
+"""Enforce the scope grid on the staff door and the token door."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from typing import Any
+from uuid import UUID
+
+from app.access.catalog import ACCESS_SENTINEL, effective_group
+from app.access.grants import grants_for
+from app.access.registry import AUTHENTICATED, required_scopes
+from app.api.admin_request import extract_identity
+from app.exceptions import AuthorizationError
+from app.utils import json_response
+from app.utils.logging import get_logger
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+logger = get_logger(__name__)
+
+
+def access_denied_response(
+    event: Mapping[str, Any],
+    method: str,
+    path: str,
+) -> dict[str, Any] | None:
+    """Return a 403 response, or None when the call may continue."""
+    try:
+        enforce(event, method, path)
+    except AuthorizationError as exc:
+        return json_response(exc.status_code, exc.to_dict(), event=event)
+    return None
+
+
+def enforce(event: Mapping[str, Any], method: str, path: str) -> None:
+    """Raise when the caller's group lacks a scope for this route."""
+    query = _query(event)
+    body = _body(event, method)
+    needed = required_scopes(path, method, query=query, body=body)
+    if needed is None or needed == AUTHENTICATED:
+        if needed == AUTHENTICATED and not _authenticated(event):
+            raise AuthorizationError("Authenticated user is required")
+        return
+    if needed == ():
+        raise AuthorizationError("This route is not granted to any scope")
+    if path.startswith("/v1/partner/") and not _authorizer(event).get("apiKeyId"):
+        return
+    group = _caller_group(event, path)
+    if group is None:
+        raise AuthorizationError("No access group")
+    if path.startswith("/v1/partner/") and group == "user" and method.upper() != "GET":
+        raise AuthorizationError("Read-only API token")
+    if ACCESS_SENTINEL in needed:
+        if group != "admin":
+            raise AuthorizationError("Admin access is required")
+        return
+    held = grants_for(group)
+    if not any(scope in held for scope in needed):
+        raise AuthorizationError("Missing scope")
+
+
+def has_scope(event: Mapping[str, Any], scope_key: str) -> bool:
+    """True when the staff caller's effective group includes the scope."""
+    identity = extract_identity(event)
+    group = effective_group(identity.groups)
+    if group is None:
+        return False
+    return scope_key in grants_for(group)
+
+
+def stored_key_group(key_id: str, fallback: str) -> str:
+    """Re-read the key's group. A missing row or a closed database uses fallback."""
+    try:
+        from app.db.engine import get_engine
+        from app.db.models.api_key import ApiKey
+
+        with Session(get_engine()) as session:
+            row = session.get(ApiKey, UUID(key_id))
+    except (SQLAlchemyError, RuntimeError, OSError, ValueError) as exc:
+        logger.warning("api_key_group_reread_failed %s", type(exc).__name__)
+        return fallback
+    if row is None:
+        return fallback
+    if row.revoked_at is not None:
+        raise AuthorizationError("API token is revoked")
+    return str(row.scope)
+
+
+def _caller_group(event: Mapping[str, Any], path: str) -> str | None:
+    if path.startswith("/v1/partner/"):
+        authorizer = _authorizer(event)
+        fallback = str(authorizer.get("scope") or "")
+        key_id = str(authorizer.get("apiKeyId") or "")
+        if not key_id:
+            return effective_group([fallback])
+        return effective_group([stored_key_group(key_id, fallback)])
+    identity = extract_identity(event)
+    return effective_group(identity.groups)
+
+
+def _authenticated(event: Mapping[str, Any]) -> bool:
+    identity = extract_identity(event)
+    return bool(identity.user_sub)
+
+
+def _authorizer(event: Mapping[str, Any]) -> Mapping[str, Any]:
+    request_context = event.get("requestContext")
+    if not isinstance(request_context, Mapping):
+        return {}
+    authorizer = request_context.get("authorizer")
+    if not isinstance(authorizer, Mapping):
+        return {}
+    return authorizer
+
+
+def _query(event: Mapping[str, Any]) -> dict[str, Any]:
+    params = event.get("queryStringParameters")
+    if isinstance(params, Mapping):
+        return dict(params)
+    return {}
+
+
+def _body(event: Mapping[str, Any], method: str) -> dict[str, Any]:
+    if method.upper() not in {"POST", "PUT", "PATCH"}:
+        return {}
+    raw = event.get("body") or ""
+    if not isinstance(raw, str) or not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    if isinstance(parsed, dict):
+        return parsed
+    return {}

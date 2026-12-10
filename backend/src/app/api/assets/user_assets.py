@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
 from collections.abc import Mapping
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.gate import has_scope
 from app.api.admin_request import (
     AuthenticatedIdentity,
     parse_uuid,
@@ -64,7 +65,7 @@ def _list_accessible_assets(
         assets = repository.list_accessible_assets(
             user_sub=identity.user_sub,
             organization_ids=identity.organization_ids,
-            is_admin_or_manager=identity.is_admin_or_manager,
+            is_admin_or_manager=has_scope(event, "files.all"),
             limit=limit + 1,
             cursor=cursor,
         )
@@ -91,7 +92,7 @@ def _download_asset(
             asset=asset,
             user_sub=identity.user_sub,
             organization_ids=identity.organization_ids,
-            is_admin_or_manager=identity.is_admin_or_manager,
+            is_admin_or_manager=has_scope(event, "files.all"),
             is_authenticated=identity.is_authenticated,
         )
         if not can_access:

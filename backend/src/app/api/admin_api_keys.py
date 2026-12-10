@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any
 from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -53,6 +53,8 @@ def handle_admin_api_keys_request(
         return _list_api_keys(event)
     if method == "POST" and resource_id is None:
         return _create_api_key(event, actor_sub=identity.user_sub)
+    if method == "PATCH" and resource_id is not None:
+        return _update_api_key_group(event, resource_id, actor_sub=identity.user_sub)
     if method == "DELETE" and resource_id is not None:
         return _revoke_api_key(event, resource_id, actor_sub=identity.user_sub)
     return method_not_allowed(event)
@@ -98,12 +100,7 @@ def _create_api_key(event: Mapping[str, Any], *, actor_sub: str) -> dict[str, An
     if name is None:
         raise ValidationError("name is required", field="name")
 
-    scope = body.get("scope")
-    if scope not in ALLOWED_SCOPES:
-        raise ValidationError(
-            f"scope must be one of: {', '.join(ALLOWED_SCOPES)}",
-            field="scope",
-        )
+    scope = _requested_group(body)
 
     expires_at = _parse_optional_expiry(body.get("expires_at"))
     billing_enabled = _parse_billing_enabled(body.get("billing_enabled"), scope)
@@ -153,6 +150,53 @@ def _revoke_api_key(
         return json_response(200, _serialize_api_key(entity), event=event)
 
 
+def _update_api_key_group(
+    event: Mapping[str, Any],
+    resource_id: str,
+    *,
+    actor_sub: str,
+) -> dict[str, Any]:
+    """Change a key's group. A key cannot change its own group."""
+    group = _requested_group(parse_body(event))
+    if _caller_key_id(event) == resource_id:
+        raise ValidationError(
+            "You cannot change your own API key",
+            field="group",
+        )
+    with Session(get_engine()) as session:
+        set_audit_context(session, user_id=actor_sub, request_id=request_id(event))
+        repo = ApiKeyRepository(session)
+        entity = repo.get_by_id(parse_uuid(resource_id))
+        if entity is None:
+            raise NotFoundError("api-keys", resource_id)
+        entity.scope = group
+        session.commit()
+        session.refresh(entity)
+        logger.info(f"Updated API token {resource_id} group")
+        return json_response(200, _serialize_api_key(entity), event=event)
+
+
+def _requested_group(body: Mapping[str, Any]) -> str:
+    raw = body.get("group", body.get("scope"))
+    if raw not in ALLOWED_SCOPES:
+        raise ValidationError(
+            f"group must be one of: {', '.join(ALLOWED_SCOPES)}",
+            field="group",
+        )
+    return str(raw)
+
+
+def _caller_key_id(event: Mapping[str, Any]) -> str | None:
+    context = event.get("requestContext")
+    if not isinstance(context, Mapping):
+        return None
+    authorizer = context.get("authorizer")
+    if not isinstance(authorizer, Mapping):
+        return None
+    key_id = authorizer.get("apiKeyId")
+    return str(key_id) if key_id else None
+
+
 def _parse_billing_enabled(value: Any, scope: str) -> bool:
     """Billing stays off unless an admin token opts in."""
     if value is None:
@@ -184,8 +228,8 @@ def _parse_optional_expiry(value: Any) -> datetime | None:
             field="expires_at",
         )
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    if parsed <= datetime.now(timezone.utc):
+        parsed = parsed.replace(tzinfo=UTC)
+    if parsed <= datetime.now(UTC):
         raise ValidationError(
             "expires_at must be in the future",
             field="expires_at",
@@ -199,6 +243,7 @@ def _serialize_api_key(entity: ApiKey) -> dict[str, Any]:
         "id": str(entity.id),
         "name": entity.name,
         "key_prefix": entity.key_prefix,
+        "group": entity.scope,
         "scope": entity.scope,
         "billing_enabled": bool(entity.billing_enabled),
         "status": _key_status(entity),
@@ -214,8 +259,8 @@ def _isoformat(value: datetime | None) -> str | None:
     if value is None:
         return None
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).isoformat()
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
 
 
 def _key_status(entity: ApiKey) -> str:
@@ -225,7 +270,7 @@ def _key_status(entity: ApiKey) -> str:
     expires_at = entity.expires_at
     if expires_at is not None:
         if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=timezone.utc)
-        if expires_at <= datetime.now(timezone.utc):
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= datetime.now(UTC):
             return "expired"
     return "active"

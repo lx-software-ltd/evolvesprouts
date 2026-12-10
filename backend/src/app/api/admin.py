@@ -6,6 +6,8 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from app.access.gate import access_denied_response
+from app.api.admin_access import handle_admin_access_request
 from app.api.admin_api_keys import handle_admin_api_keys_request
 from app.api.admin_audit_logs import handle_admin_audit_logs_request
 from app.api.admin_billing import handle_admin_billing_request
@@ -32,6 +34,7 @@ from app.api.admin_polls import handle_admin_polls_request
 from app.api.admin_request import admin_request_log, event_for_routing
 from app.api.admin_services import handle_admin_services_request
 from app.api.admin_tags import handle_admin_tags_request
+from app.api.admin_timing import with_server_timing
 from app.api.admin_users import (
     handle_admin_instructors_request,
     handle_admin_users_request,
@@ -92,24 +95,12 @@ _MODULE_LOADED_AT = time.monotonic()
 _first_invocation_pending = True
 
 
-def _server_timing_header(started_at: float, *, cold: bool) -> str:
-    handler_ms = (time.monotonic() - started_at) * 1000
-    parts = [f"app;dur={handler_ms:.1f}"]
-    if cold:
-        since_import_ms = (started_at - _MODULE_LOADED_AT) * 1000
-        parts.append(f"cold;dur={since_import_ms:.1f}")
-    return ", ".join(parts)
-
-
-def _with_server_timing(
+def _timed(
     response: dict[str, Any], started_at: float, *, cold: bool
 ) -> dict[str, Any]:
-    headers = response.get("headers")
-    if not isinstance(headers, dict):
-        headers = {}
-        response["headers"] = headers
-    headers["Server-Timing"] = _server_timing_header(started_at, cold=cold)
-    return response
+    return with_server_timing(
+        response, started_at, cold=cold, module_loaded_at=_MODULE_LOADED_AT
+    )
 
 
 _CANONICAL_ROUTES: tuple[
@@ -202,6 +193,8 @@ _CANONICAL_ROUTES: tuple[
         False,
         handle_partner_geographic_areas_request,
     ),
+    ("/v1/admin/access-scopes", False, handle_admin_access_request),
+    ("/v1/admin/me/scopes", True, handle_admin_access_request),
     (
         "/v1/admin/api-keys",
         False,
@@ -395,7 +388,7 @@ def lambda_handler(event: Mapping[str, Any], context: Any) -> dict[str, Any]:
                 validate_content_type(event)
         except ValidationError as exc:
             logger.warning(f"Content-Type validation failed: {exc.message}")
-            return _with_server_timing(
+            return _timed(
                 json_response(exc.status_code, exc.to_dict(), event=event),
                 started_at,
                 cold=cold,
@@ -410,13 +403,14 @@ def lambda_handler(event: Mapping[str, Any], context: Any) -> dict[str, Any]:
         logger.info(message, extra=log_fields)
 
         handler = _match_handler(event=event, method=method, path=path)
-        if handler is not None:
+        denied = access_denied_response(event, method, path)
+        if denied is not None:
+            response = denied
+        elif handler is not None:
             response = _safe_handler(handler, event)
         else:
             response = not_found(event)
-        return _with_server_timing(
-            report_partner_outcome(event, response), started_at, cold=cold
-        )
+        return _timed(report_partner_outcome(event, response), started_at, cold=cold)
     finally:
         clear_request_context()
 
