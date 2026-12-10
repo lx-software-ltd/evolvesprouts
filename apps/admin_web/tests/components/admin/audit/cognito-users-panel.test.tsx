@@ -47,7 +47,7 @@ const sampleUser = {
 describe('CognitoUsersPanel', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/audit?tab=users');
-    mockUseAuth.mockReturnValue({ user: { subject: 'me-sub' } });
+    mockUseAuth.mockReturnValue({ user: { subject: 'me-sub', groups: ['admin'] } });
     mockList.mockReset();
     mockCreate.mockReset();
     mockUpdate.mockReset();
@@ -169,6 +169,34 @@ describe('CognitoUsersPanel', () => {
         { name: 'Ada Lovelace', email: 'ada@example.com', group: null }
       );
     });
+  });
+
+  it('locks your own group', async () => {
+    const user = userEvent.setup();
+    mockUseAuth.mockReturnValue({ user: { subject: 'sub-ada', groups: ['admin'] } });
+    render(<CognitoUsersPanel />);
+    const table = await screen.findByRole('table');
+    await user.click(await within(table).findByRole('button', { name: /^Expand Ada Lovelace/ }));
+    expect(within(screen.getByTestId('admin-editor-panel')).getByLabelText('Group')).toBeDisabled();
+  });
+
+  it('keeps the group control locked for someone above you', async () => {
+    const user = userEvent.setup();
+    mockUseAuth.mockReturnValue({ user: { subject: 'sub-ada', groups: ['manager'] } });
+    render(<CognitoUsersPanel />);
+    const table = await screen.findByRole('table');
+    await user.click(await within(table).findByRole('button', { name: /^Expand Ada Lovelace/ }));
+    expect(within(screen.getByTestId('admin-editor-panel')).getByLabelText('Group')).toBeDisabled();
+  });
+
+  it('hides groups above the caller when creating a user', async () => {
+    const user = userEvent.setup();
+    mockUseAuth.mockReturnValue({ user: { subject: 'me-sub', groups: ['manager'] } });
+    render(<CognitoUsersPanel />);
+    await user.click(await screen.findByRole('button', { name: 'New user' }));
+    const group = within(screen.getByTestId('admin-editor-panel')).getByLabelText('Group');
+    expect(within(group).queryByRole('option', { name: 'Admin' })).toBeNull();
+    expect(within(group).getByRole('option', { name: 'Manager' })).toBeInTheDocument();
   });
 
   it('disables a user from Operations after confirm', async () => {

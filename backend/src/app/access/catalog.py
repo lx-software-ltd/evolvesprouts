@@ -325,6 +325,21 @@ def effective_group(groups: set[str] | list[str]) -> str | None:
     return None
 
 
+def group_outranks(candidate: str | None, actor: str | None) -> bool:
+    """True when ``candidate`` ranks strictly above ``actor``.
+
+    A missing or unknown group sits below every named group.
+    """
+
+    def _rank(name: str | None) -> int:
+        key = name.lower() if isinstance(name, str) else ""
+        if key in GROUP_ORDER:
+            return GROUP_ORDER.index(key)
+        return len(GROUP_ORDER)
+
+    return _rank(candidate) < _rank(actor)
+
+
 MONEY_SCOPE_KEYS = frozenset(
     {
         "invoices.view",
