@@ -147,6 +147,14 @@ updates:
           - "patch"
 
   # NPM - Admin web app
+  # css-what is fixed only in 8.1.0 (GHSA-2xp8-p559-r942,
+  # GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4). @svgr/webpack 8.1.0 still
+  # pulls css-select 5 and svgo 3, which request css-what ^6.1.0, so a
+  # security job stops at 6.2.2 and fails as security_update_not_possible.
+  # package.json overrides css-what to ^8.1.0. Keep that range open through
+  # 8.x so a later patched release stays reachable. Do not ignore css-what:
+  # a security-only job whose only target is an ignored package fails as
+  # all_versions_ignored.
   - package-ecosystem: "npm"
     directory: "/apps/admin_web"
     schedule:
