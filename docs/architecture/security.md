@@ -339,8 +339,9 @@ distinct from the browser-visible website `x-api-key`.
   table grants nothing. A database error returns 503. Unknown admin and
   partner routes return 404 before the scope check. `GET /v1/admin/me/scopes`
   and `GET`/`PUT /v1/admin/access-scopes` are the read and save routes. A
-  grid save is visible in this process immediately and in other processes
-  within 45 seconds. The Permissions tab reads the table directly. The
+  grid save is visible on the next check. Scope checks, including key
+  create and key move, read `access_group_scopes` from the table. The
+  Permissions tab reads the table directly. The
   authorizer cache is still 300 seconds; handlers re-read the key on each
   request. Stack parameter `PartnerTokenWritesEnabled` sets
   `PARTNER_TOKEN_WRITES_ENABLED`. `false` turns off every partner token

@@ -203,12 +203,12 @@ def test_public_services_rejects_cover_image_and_discount_summary(
         f"/v1/partner/services/{service_id}/cover-image",
     )
     assert cover["statusCode"] == 404
-    with pytest.raises(AuthorizationError, match="Missing scope"):
-        pservices.handle_partner_services_request(
-            _token_event(
-                api_gateway_event,
-                f"/v1/partner/services/{service_id}/discount-code-usage-summary",
-            ),
-            "GET",
+    denied = pservices.handle_partner_services_request(
+        _token_event(
+            api_gateway_event,
             f"/v1/partner/services/{service_id}/discount-code-usage-summary",
-        )
+        ),
+        "GET",
+        f"/v1/partner/services/{service_id}/discount-code-usage-summary",
+    )
+    assert denied["statusCode"] == 404

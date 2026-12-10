@@ -125,3 +125,15 @@ def test_openapi_routes_resolve_to_a_scope() -> None:
                 decision = required_scopes(path, method.upper())
                 assert decision, (path, method)
     assert required_scopes("/v1/user/assets", "GET")
+
+
+def test_partner_route_table_matches_the_spec() -> None:
+    from app.access.partner_routes import PARTNER_ROUTE_TEMPLATES, partner_route_known
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    document = yaml.safe_load((root / "docs/api/partner.yaml").read_text())
+    spec_paths = {path for path in document["paths"] if path.startswith("/v1/partner/")}
+    assert spec_paths == set(PARTNER_ROUTE_TEMPLATES)
+    assert partner_route_known("/v1/partner/billing/invoices")
+    assert not partner_route_known("/v1/partner/billing/nope")
+    assert required_scopes("/v1/partner/billing/nope", "GET") is None

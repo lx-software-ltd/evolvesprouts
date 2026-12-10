@@ -333,3 +333,38 @@ def test_repeated_idempotency_key_does_not_invoke_again(
     assert response["statusCode"] == 201
     assert json.loads(response["body"]) == {"invoiceId": "stored"}
     assert called == []
+
+
+def test_unknown_partner_billing_route_is_404(api_gateway_event: Any) -> None:
+    for scope, method in (("user", "GET"), ("user", "POST"), ("admin", "GET")):
+        response = lambda_handler(
+            _event(
+                api_gateway_event,
+                method,
+                "/v1/partner/billing/nope",
+                scope=scope,
+                body="{}" if method == "POST" else None,
+            ),
+            None,
+        )
+        assert response["statusCode"] == 404, (scope, method)
+
+
+def test_stored_key_group_overrides_the_authorizer(api_gateway_event: Any) -> None:
+    from app.access.gate import _key_engine
+
+    from tests.helpers.access_db import insert_key
+
+    key_id = str(uuid4())
+    insert_key(_key_engine(), key_id, "user")
+    response = lambda_handler(
+        _event(
+            api_gateway_event,
+            "GET",
+            "/v1/partner/billing/invoices",
+            scope="admin",
+            api_key_id=key_id,
+        ),
+        None,
+    )
+    assert response["statusCode"] == 403

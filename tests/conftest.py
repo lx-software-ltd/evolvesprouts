@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextvars
 import os
 import sys
 from collections.abc import Iterator
@@ -24,11 +23,6 @@ from tests.helpers.db import database_url, libpq_conn_url
 __all__ = ["database_url", "libpq_conn_url"]
 
 
-_SEED_KEY_SCOPE: contextvars.ContextVar[str] = contextvars.ContextVar(
-    "seed_key_scope", default=""
-)
-
-
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
@@ -40,78 +34,90 @@ def pytest_configure(config: pytest.Config) -> None:
     )
     config.addinivalue_line(
         "markers",
-        "seed_grants: load the catalogue seed and trust the authorizer group",
+        "seed_grants: partner handler test; the shared fixture still re-reads the key",
     )
 
 
-def _seed_grants_requested(request: pytest.FixtureRequest) -> bool:
+def _production_access(request: pytest.FixtureRequest) -> bool:
+    """Fail-closed and database matrix tests keep the process engine."""
     node_path = str(getattr(request.node, "path", request.fspath)).replace("\\", "/")
     if "/tests/integration/" in f"/{node_path}":
-        return False
-    if request.node.get_closest_marker("access_fail_closed"):
-        return False
-    if request.node.get_closest_marker("access_real"):
-        return False
-    if request.node.get_closest_marker("seed_grants"):
         return True
-    return not os.getenv("DATABASE_URL") and not os.getenv("TEST_DATABASE_URL")
+    if request.node.get_closest_marker("access_fail_closed"):
+        return True
+    return bool(request.node.get_closest_marker("access_real"))
 
 
 @pytest.fixture(autouse=True)
-def _unit_access_without_database(
+def _unit_access_same_code(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> Iterator[None]:
-    """Opt-in seed. CI with a database runs unmarked tests against that database."""
+    """Run the real gate locally and in CI.
+
+    Grants and stored types use the application functions. Without
+    DATABASE_URL those functions read a SQLite schema with the catalogue
+    seed. With DATABASE_URL they read that database. A partner call
+    re-reads the key row; the authorizer scope is inserted only when the
+    row is missing.
+    """
     from app.access import gate, grants, stored
-    from app.access.catalog import SEED_GRANTS, effective_group
     from app.api.partner import token_auth
-    from app.exceptions import AuthorizationError
+    from app.services.api_keys import ALLOWED_SCOPES
+
+    from tests.helpers.access_db import begin_key_cleanup, delete_noted_keys, insert_key
 
     grants.invalidate_grant_cache()
-    if not _seed_grants_requested(request):
+    if _production_access(request):
         yield
         grants.invalidate_grant_cache()
         return
 
-    def _seed() -> dict[str, set[str]]:
-        return {group: set(keys) for group, keys in SEED_GRANTS.items()}
+    sqlite_engine = None
+    if not os.getenv("DATABASE_URL"):
+        from tests.helpers.access_db import sqlite_access_engine
 
-    real_get = token_auth.get_api_token_context
+        sqlite_engine = sqlite_access_engine()
+        monkeypatch.setattr(gate, "_key_engine", lambda: sqlite_engine)
+        monkeypatch.setattr(grants, "get_engine", lambda: sqlite_engine)
+        monkeypatch.setattr(stored, "get_engine", lambda: sqlite_engine)
+    begin_key_cleanup()
 
-    def _remember(event: object) -> object:
-        context = real_get(event)  # type: ignore[arg-type]
-        if context is not None:
-            _SEED_KEY_SCOPE.set(context.scope)
-        return context
+    def _authorizer(event: object) -> dict[str, object]:
+        if not isinstance(event, dict):
+            return {}
+        request_context = event.get("requestContext")
+        if not isinstance(request_context, dict):
+            return {}
+        raw = request_context.get("authorizer") or {}
+        if isinstance(raw, dict):
+            return raw
+        return {}
 
-    def _group(_key_id: str) -> str:
-        scope = _SEED_KEY_SCOPE.get()
-        if not scope:
-            raise AuthorizationError("API token is not valid")
-        return scope
+    def _ensure(event: object) -> None:
+        authorizer = _authorizer(event)
+        key_id = authorizer.get("apiKeyId")
+        scope = authorizer.get("scope")
+        if not isinstance(key_id, str) or scope not in ALLOWED_SCOPES:
+            return
+        insert_key(gate._key_engine(), key_id, str(scope))
 
-    real_caller = gate._caller_group
+    real_enforce = gate.enforce
+    real_context = token_auth.get_api_token_context
 
-    def _caller(event: object, path: str) -> str | None:
-        if path.startswith("/v1/partner/"):
-            authorizer: dict[str, object] = {}
-            if isinstance(event, dict):
-                request_context = event.get("requestContext")
-                if isinstance(request_context, dict):
-                    raw = request_context.get("authorizer") or {}
-                    if isinstance(raw, dict):
-                        authorizer = raw
-            return effective_group([str(authorizer.get("scope") or "")])
-        return real_caller(event, path)  # type: ignore[arg-type]
+    def _enforce(event: object, method: str, path: str) -> None:
+        _ensure(event)
+        real_enforce(event, method, path)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(grants, "_load_editable", _seed)
-    monkeypatch.setattr(token_auth, "get_api_token_context", _remember)
-    monkeypatch.setattr(token_auth, "stored_key_group", _group)
-    monkeypatch.setattr(gate, "stored_key_group", _group)
-    monkeypatch.setattr(gate, "_caller_group", _caller)
-    monkeypatch.setattr(stored, "stored_types", lambda _path: {})
-    monkeypatch.setattr(gate, "stored_types", lambda _path: {})
+    def _context(event: object) -> object:
+        _ensure(event)
+        return real_context(event)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(gate, "enforce", _enforce)
+    monkeypatch.setattr(token_auth, "get_api_token_context", _context)
     yield
+    delete_noted_keys(gate._key_engine())
+    if sqlite_engine is not None:
+        sqlite_engine.dispose()
     grants.invalidate_grant_cache()
 
 

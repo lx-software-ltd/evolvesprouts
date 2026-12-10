@@ -2,16 +2,19 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockListAuditLogs, mockListApiKeys, mockListCognitoUsers, mockUseAuth } = vi.hoisted(() => ({
-  mockListAuditLogs: vi.fn(),
-  mockListApiKeys: vi.fn(),
-  mockListCognitoUsers: vi.fn(),
-  mockUseAuth: vi.fn(),
-}));
+const { mockListAuditLogs, mockListApiKeys, mockListCognitoUsers, mockUseAuth, mockGetAccessScopes } =
+  vi.hoisted(() => ({
+    mockListAuditLogs: vi.fn(),
+    mockListApiKeys: vi.fn(),
+    mockListCognitoUsers: vi.fn(),
+    mockUseAuth: vi.fn(),
+    mockGetAccessScopes: vi.fn(() => new Promise(() => undefined)),
+  }));
 
 vi.mock('@/lib/access-api', () => ({
   getMeScopes: () => new Promise(() => undefined),
-  getAccessScopes: () => new Promise(() => undefined),
+  getAccessScopes: () => mockGetAccessScopes(),
+  saveAccessScopes: vi.fn(),
 }));
 
 vi.mock('@/lib/audit-logs-api', () => ({
@@ -46,6 +49,39 @@ describe('AuditLogsPage', () => {
     mockListAuditLogs.mockResolvedValue({ items: [], next_cursor: null });
     mockListApiKeys.mockResolvedValue([]);
     mockListCognitoUsers.mockResolvedValue({ items: [], next_cursor: null });
+    mockGetAccessScopes.mockReset();
+    mockGetAccessScopes.mockImplementation(() => new Promise(() => undefined));
+  });
+
+  it('asks before leaving unsaved permission edits', async () => {
+    mockGetAccessScopes.mockResolvedValue({
+      version: 1,
+      scopes: [
+        {
+          key: 'contacts.view',
+          label: 'Contacts',
+          description: 'View contacts.',
+          door: 'both',
+          kind: 'view',
+          sort_order: 1,
+          grants: { admin: true, manager: false, instructor: false, user: false },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<AuditLogsPage />);
+    await user.click(screen.getByRole('button', { name: 'Permissions' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Contacts Manager' }));
+    await user.click(screen.getByRole('button', { name: 'Logs' }));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole('checkbox', { name: 'Contacts Manager' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Logs' }));
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => {
+      expect(screen.getByRole('table')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('checkbox', { name: 'Contacts Manager' })).not.toBeInTheDocument();
   });
 
   it('switches to the Users tab', async () => {

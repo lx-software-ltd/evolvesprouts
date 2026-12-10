@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from typing import Any
 from uuid import uuid4
 
@@ -22,12 +21,9 @@ from sqlalchemy.orm import Session
 
 logger = get_logger(__name__)
 
-_CACHE_TTL_SECONDS = 45.0
-_cache: tuple[float, dict[str, set[str]]] | None = None
-
 
 def grants_for(group_name: str) -> frozenset[str]:
-    """Scopes held by a group. Admin is the full catalogue."""
+    """Scopes held by a group. Admin is the full catalogue. Reads the table."""
     if group_name == "admin":
         return ALL_SCOPE_KEYS
     loaded = _load_editable()
@@ -35,9 +31,7 @@ def grants_for(group_name: str) -> frozenset[str]:
 
 
 def invalidate_grant_cache() -> None:
-    """Drop this process's grant cache after a grid save."""
-    global _cache
-    _cache = None
+    """Retained for callers. Grants are read from the table on each check."""
 
 
 def grid_payload() -> dict[str, Any]:
@@ -147,10 +141,6 @@ def _sets_from_normalized(
 
 
 def _load_editable() -> dict[str, set[str]]:
-    global _cache
-    now = time.monotonic()
-    if _cache is not None and now - _cache[0] < _CACHE_TTL_SECONDS:
-        return _cache[1]
     try:
         with Session(get_engine()) as session:
             rows = session.execute(
@@ -159,9 +149,7 @@ def _load_editable() -> dict[str, set[str]]:
     except (SQLAlchemyError, RuntimeError, OSError) as exc:
         logger.warning("access_grants_unavailable %s", type(exc).__name__)
         raise ServiceUnavailable("Access grants are unavailable") from exc
-    loaded = _rows_to_grants(rows)
-    _cache = (now, loaded)
-    return loaded
+    return _rows_to_grants(rows)
 
 
 def _rows_to_grants(rows: Any) -> dict[str, set[str]]:

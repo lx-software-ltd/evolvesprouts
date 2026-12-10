@@ -10,9 +10,13 @@ from uuid import uuid4
 
 from app.db.audit import AuditService, set_audit_context
 from app.db.engine import get_engine
-from app.exceptions import ServiceUnavailable
+from app.exceptions import AppError, ServiceUnavailable
+from app.services.aws_proxy import AwsProxyError
+from app.utils.logging import get_logger
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+
+logger = get_logger(__name__)
 
 
 def record_group_change(
@@ -41,5 +45,15 @@ def record_group_change(
             session.commit()
     except (SQLAlchemyError, RuntimeError, OSError) as exc:
         if revert is not None:
-            revert()
+            try:
+                revert()
+            except (AppError, AwsProxyError, OSError, RuntimeError) as rollback_error:
+                logger.warning(
+                    "group_change_rollback_failed %s",
+                    type(rollback_error).__name__,
+                )
+                raise ServiceUnavailable(
+                    "Could not record the group change and could not restore "
+                    "the previous groups"
+                ) from exc
         raise ServiceUnavailable("Could not record the group change") from exc

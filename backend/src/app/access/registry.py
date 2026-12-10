@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.access.catalog import ACCESS_SENTINEL
+from app.access.partner_routes import partner_route_known
 
 AUTHENTICATED = ("__authenticated__",)
 Decision = tuple[str, ...] | None
@@ -27,6 +28,8 @@ def required_scopes(
     """Return scopes that allow the call, an empty tuple to deny, or None to skip."""
     normalized = path.rstrip("/") or "/"
     if not _protected(normalized):
+        return None
+    if normalized.startswith("/v1/partner/") and not partner_route_known(normalized):
         return None
     if normalized.startswith("/v1/user/assets"):
         return AUTHENTICATED

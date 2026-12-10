@@ -1501,6 +1501,14 @@ function assertPartnerKeyNotify(template: Template): void {
   if (parameters.PartnerTokenWritesEnabled?.Default !== "true") {
     throw new Error("PartnerTokenWritesEnabled must default to true");
   }
+  if (variables.INSTRUCTOR_GROUP !== "instructor") {
+    throw new Error(
+      `instructor group env is ${JSON.stringify(variables.INSTRUCTOR_GROUP)}`,
+    );
+  }
+  if (variables.ADMIN_GROUP !== "admin") {
+    throw new Error(`admin group env is ${JSON.stringify(variables.ADMIN_GROUP)}`);
+  }
   const policies = JSON.stringify(template.findResources("AWS::IAM::Policy"));
   if (!policies.includes(functionName) || !policies.includes("lambda:InvokeFunction")) {
     throw new Error("admin role is missing the partner-key invoke");

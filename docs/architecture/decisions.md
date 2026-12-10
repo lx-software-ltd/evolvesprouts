@@ -1508,7 +1508,7 @@ URLs.
 
 ## Shared access scopes
 
-**Decision:** Cognito staff and API keys share one scope catalogue and four groups: Admin, Manager, Instructor, and User. Admin is every scope in code. The other three are ticks in `access_group_scopes`. Doors stay split. An empty grants table and a database error deny access. `GET /v1/user/assets` stays available to any signed-in user. Existing admin keys include partner billing; `billing_enabled` stays on the row and is not read. A grants change reaches other processes within 45 seconds.
+**Decision:** Cognito staff and API keys share one scope catalogue and four groups: Admin, Manager, Instructor, and User. Admin is every scope in code. The other three are ticks in `access_group_scopes`. Doors stay split. An empty grants table and a database error deny access. `GET /v1/user/assets` stays available to any signed-in user. Existing admin keys include partner billing; `billing_enabled` stays on the row and is not read. A grants change is visible on the next check because handlers read the table.
 
 **Why:** One grid is easier to review than two copies, and a missing database must not restore the seed.
 

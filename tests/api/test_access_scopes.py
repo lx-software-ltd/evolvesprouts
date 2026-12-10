@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Self
+from uuid import uuid4
 
 import pytest
 from app.access.catalog import (
@@ -31,9 +32,15 @@ def _event(
     if groups is not None:
         authorizer["groups"] = ",".join(groups)
     if scope is not None:
+        from app.access.gate import _key_engine
+
+        from tests.helpers.access_db import insert_key
+
+        key_id = str(uuid4())
         authorizer["scope"] = scope
-        authorizer["apiKeyId"] = "key-not-in-the-database"
-        authorizer["userSub"] = "api-key:key-not-in-the-database"
+        authorizer["apiKeyId"] = key_id
+        authorizer["userSub"] = f"api-key:{key_id}"
+        insert_key(_key_engine(), key_id, scope)
     return {
         "httpMethod": method,
         "path": path,
@@ -67,11 +74,18 @@ def test_hierarchy_and_unknown_names() -> None:
 
 
 def test_every_protected_route_maps_to_a_scope() -> None:
+    from app.access.partner_routes import PARTNER_ROUTE_TEMPLATES
+
     for path, _exact, _handler in _CANONICAL_ROUTES:
         protected = path.startswith(("/v1/admin", "/v1/partner", "/v1/user"))
         for method in ("GET", "POST", "DELETE"):
             decision = required_scopes(path, method)
-            if protected:
+            if path.startswith("/v1/partner/") and decision is None:
+                assert any(
+                    template == path or template.startswith(path + "/")
+                    for template in PARTNER_ROUTE_TEMPLATES
+                ), path
+            elif protected:
                 assert decision, (path, method)
             else:
                 assert decision is None, path

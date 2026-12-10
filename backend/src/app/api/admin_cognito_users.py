@@ -170,9 +170,8 @@ def _update_cognito_user(
     enabled = body.get("enabled") if "enabled" in body else None
     if "enabled" in body and not isinstance(enabled, bool):
         raise ValidationError("enabled must be a boolean", field="enabled")
-    previous = effective_group(
-        [group for group in (current.get("groups") or []) if isinstance(group, str)]
-    )
+    held = [group for group in (current.get("groups") or []) if isinstance(group, str)]
+    previous = effective_group(held)
     _reject_self_change(
         current, actor_sub, next_group, previous, enabled, group_supplied=group_supplied
     )
@@ -201,7 +200,8 @@ def _update_cognito_user(
                 user_pool_id,
                 username,
                 [next_group] if next_group else [],
-                previous,
+                None,
+                restore=set(held),
             ),
         )
     if isinstance(enabled, bool):
@@ -349,9 +349,13 @@ def _replace_staff_groups(
     username: str,
     current_groups: list[Any],
     next_group: str | None,
+    *,
+    restore: set[str] | None = None,
 ) -> None:
     current = {group for group in current_groups if isinstance(group, str)}
-    desired = {next_group} if next_group else set()
+    desired = (
+        restore if restore is not None else ({next_group} if next_group else set())
+    )
     for group_name in current - desired:
         _invoke(
             "admin_remove_user_from_group",
@@ -482,11 +486,7 @@ def _invoke(action: str, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def _raise_proxy_error(exc: AwsProxyError, *, username: str) -> NoReturn:
-    if exc.code == "UsernameExistsException":
-        raise ConflictError(
-            "A user with this email already exists", field="email"
-        ) from exc
-    if exc.code == "AliasExistsException":
+    if exc.code in {"UsernameExistsException", "AliasExistsException"}:
         raise ConflictError(
             "A user with this email already exists", field="email"
         ) from exc

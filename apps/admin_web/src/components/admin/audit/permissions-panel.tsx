@@ -32,13 +32,23 @@ type Row = {
   grants: GrantCell;
 };
 
-export function PermissionsPanel({ readOnly = false }: { readOnly?: boolean }) {
+export function PermissionsPanel({
+  readOnly = false,
+  onDirtyChange,
+}: {
+  readOnly?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const [rows, setRows] = useState<Row[]>([]);
   const [version, setVersion] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [loadId, setLoadId] = useState(0);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   useEffect(() => {
     if (!dirty) {

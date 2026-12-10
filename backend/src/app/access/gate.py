@@ -10,11 +10,12 @@ from uuid import UUID
 
 from app.access.catalog import ACCESS_SENTINEL, effective_group
 from app.access.grants import grants_for
+from app.access.partner_routes import partner_route_known
 from app.access.registry import AUTHENTICATED, reclassify_scopes, required_scopes
 from app.access.stored import stored_types
 from app.api.admin_request import extract_identity
 from app.exceptions import AppError, AuthenticationError, AuthorizationError
-from app.utils import json_response
+from app.utils import json_response, not_found
 from app.utils.logging import get_logger
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -28,6 +29,9 @@ def access_denied_response(
     path: str,
 ) -> dict[str, Any] | None:
     """Return a 403 response, or None when the call may continue."""
+    normalized = path.rstrip("/") or "/"
+    if normalized.startswith("/v1/partner/") and not partner_route_known(normalized):
+        return not_found(event)
     try:
         enforce(event, method, path)
     except AppError as exc:
@@ -75,13 +79,19 @@ def has_scope(event: Mapping[str, Any], scope_key: str) -> bool:
     return scope_key in grants_for(group)
 
 
+def _key_engine() -> Any:
+    """Engine used to re-read a key. Tests replace this with the same schema."""
+    from app.db.engine import get_engine
+
+    return get_engine()
+
+
 def stored_key_group(key_id: str) -> str:
     """Re-read the key's group. A missing, expired, or unreadable key is denied."""
     try:
-        from app.db.engine import get_engine
         from app.db.models.api_key import ApiKey
 
-        with Session(get_engine()) as session:
+        with Session(_key_engine()) as session:
             row = session.get(ApiKey, UUID(key_id))
     except (SQLAlchemyError, RuntimeError, OSError, ValueError) as exc:
         logger.warning(  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure

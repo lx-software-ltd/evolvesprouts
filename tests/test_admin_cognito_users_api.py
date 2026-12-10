@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
@@ -401,6 +401,103 @@ def test_group_audit_failure_restores_the_previous_group(
         )
     assert actions.count("admin_remove_user_from_group") == 2
     assert "admin_add_user_to_group" in actions
+
+
+def test_group_audit_failure_restores_every_previous_staff_group(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
+) -> None:
+    removed: list[str] = []
+    added: list[str] = []
+
+    def fake_invoke(
+        _service: str, action: str, params: dict[str, Any]
+    ) -> dict[str, Any]:
+        if action == "admin_get_user":
+            return _admin_user(
+                "ada@example.com", sub="sub-ada", email="ada@example.com"
+            )
+        if action == "admin_list_groups_for_user":
+            return {"Groups": [{"GroupName": "admin"}, {"GroupName": "manager"}]}
+        if action == "admin_remove_user_from_group":
+            removed.append(str(params["GroupName"]))
+            return {}
+        if action == "admin_add_user_to_group":
+            added.append(str(params["GroupName"]))
+            return {}
+        raise AssertionError(action)
+
+    def _fail(**kwargs: Any) -> None:
+        revert = kwargs.get("revert")
+        if revert is not None:
+            revert()
+        raise ServiceUnavailable("Could not record the group change")
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+    monkeypatch.setattr("app.api.admin_cognito_users.record_group_change", _fail)
+    with pytest.raises(ServiceUnavailable, match="group change"):
+        admin_cognito_users.handle_admin_cognito_users_request(
+            api_gateway_event(
+                method="PATCH",
+                path="/v1/admin/cognito-users/ada@example.com",
+                body=json.dumps({"group": "instructor"}),
+                authorizer_context=admin_identity,
+            ),
+            "PATCH",
+            "/v1/admin/cognito-users/ada@example.com",
+        )
+    assert removed.count("admin") == 1
+    assert removed.count("manager") == 1
+    assert removed.count("instructor") == 1
+    assert added.count("instructor") == 1
+    assert added.count("admin") == 1
+    assert added.count("manager") == 1
+
+
+def test_failed_rollback_still_reports_the_audit_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.access.group_audit import record_group_change
+    from sqlalchemy.exc import SQLAlchemyError
+
+    class _Session:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_args: object) -> bool:
+            return False
+
+        def commit(self) -> None:
+            raise SQLAlchemyError("down")
+
+    class _Audit:
+        def __init__(self, _session: object) -> None:
+            return None
+
+        def log_custom(self, **_kwargs: object) -> None:
+            return None
+
+    monkeypatch.setattr("app.access.group_audit.Session", lambda _engine: _Session())
+    monkeypatch.setattr("app.access.group_audit.get_engine", lambda: object())
+    monkeypatch.setattr("app.access.group_audit.AuditService", _Audit)
+    monkeypatch.setattr(
+        "app.access.group_audit.set_audit_context", lambda *_a, **_k: None
+    )
+
+    def revert() -> None:
+        raise AwsProxyError("ServiceException", "down")
+
+    with pytest.raises(ServiceUnavailable, match="could not restore"):
+        record_group_change(
+            actor_sub="actor",
+            target_sub="target",
+            previous_group="admin",
+            next_group="instructor",
+            request_id="req",
+            revert=revert,
+        )
 
 
 def test_cannot_remove_own_staff_group(

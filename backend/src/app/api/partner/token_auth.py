@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.access.gate import enforce, stored_key_group
+from app.access.partner_routes import partner_route_known
 from app.exceptions import AuthenticationError, AuthorizationError
 from app.services.api_keys import ALLOWED_SCOPES, SCOPE_USER
 
@@ -46,6 +47,10 @@ def require_api_token(event: Mapping[str, Any], method: str) -> ApiTokenContext:
     context = get_api_token_context(event)
     if context is None:
         raise AuthenticationError("API token is required")
+    path = event.get("path")
+    normalized = path.rstrip("/") if isinstance(path, str) else ""
+    if normalized.startswith("/v1/partner/") and not partner_route_known(normalized):
+        return context
     if (
         method != "GET"
         and os.getenv("PARTNER_TOKEN_WRITES_ENABLED", "true").lower() == "false"
@@ -54,7 +59,6 @@ def require_api_token(event: Mapping[str, Any], method: str) -> ApiTokenContext:
     group = stored_key_group(context.api_key_id)
     if group == SCOPE_USER and method != "GET":
         raise AuthorizationError("Read-only API token")
-    path = event.get("path")
     enforce(event, method, path if isinstance(path, str) else "")
     return ApiTokenContext(api_key_id=context.api_key_id, scope=group)
 

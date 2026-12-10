@@ -1190,7 +1190,7 @@ paths:
       summary: Save the Permissions grid
       description: |
         Admin only. Edit implies view. Instructor or User implies Manager.
-        The Admin column cannot be changed.
+        The Admin column cannot be changed. A stale `version` returns 409.
       security:
         - AdminBearerAuth: []
       requestBody:
@@ -1210,6 +1210,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          description: The grid version is stale. Reload and save again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/admin/api-keys:
     get:

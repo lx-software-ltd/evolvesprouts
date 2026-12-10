@@ -13,6 +13,9 @@ from app.exceptions import AuthenticationError, AuthorizationError
 
 pytestmark = pytest.mark.seed_grants
 
+_USER_KEY = "00000000-0000-4000-8000-000000000001"
+_ADMIN_KEY = "00000000-0000-4000-8000-000000000002"
+
 
 @pytest.fixture(autouse=True)
 def _clear_reports() -> None:
@@ -82,9 +85,9 @@ def test_token_gate_does_not_report(monkeypatch: pytest.MonkeyPatch) -> None:
         "app.api.partner.key_notify._invoke",
         lambda name, payload: calls.append(payload),
     )
-    require_api_token(_event("GET", key_id="key-1"), "GET")
+    require_api_token(_event("GET", key_id=_USER_KEY), "GET")
     with pytest.raises(AuthorizationError, match="Read-only API token"):
-        require_api_token(_event("POST", key_id="key-1"), "POST")
+        require_api_token(_event("POST", key_id=_USER_KEY), "POST")
     assert calls == []
 
 
@@ -100,9 +103,9 @@ def test_handler_reports_the_finished_denial(monkeypatch: pytest.MonkeyPatch) ->
     missing = lambda_handler(
         _event("GET", key_id="key-missing") | {"path": "/v1/partner/no-such"}, None
     )
-    readonly = lambda_handler(_event("POST", key_id="key-readonly"), None)
+    readonly = lambda_handler(_event("POST", key_id=_USER_KEY), None)
     billing = lambda_handler(
-        _event("POST", key_id="key-billing", scope="admin")
+        _event("POST", key_id=_ADMIN_KEY, scope="admin")
         | {"path": "/v1/partner/billing/payments"},
         None,
     )
