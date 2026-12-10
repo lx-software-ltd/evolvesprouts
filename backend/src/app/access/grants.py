@@ -138,7 +138,7 @@ def _render(loaded: dict[str, set[str]], version: int) -> dict[str, Any]:
 def _sets_from_normalized(
     normalized: dict[str, dict[str, bool]],
 ) -> dict[str, set[str]]:
-    wanted = {group: set() for group in EDITABLE_GROUPS}
+    wanted: dict[str, set[str]] = {group: set() for group in EDITABLE_GROUPS}
     for scope_key, cell in normalized.items():
         for group in EDITABLE_GROUPS:
             if cell.get(group):

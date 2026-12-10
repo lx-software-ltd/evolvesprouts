@@ -15,7 +15,7 @@ const { mockGetMeScopes } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/access-api', () => ({
-  getMeScopes: (...args: unknown[]) => mockGetMeScopes(...args),
+  getMeScopes: () => mockGetMeScopes(),
 }));
 
 vi.mock('@/components/auth-provider', () => ({
