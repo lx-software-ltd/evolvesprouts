@@ -8,8 +8,6 @@ import pytest
 from app.api.partner import families as pfamilies
 from app.exceptions import AuthenticationError, AuthorizationError, NotFoundError
 
-pytestmark = pytest.mark.seed_grants
-
 
 def _token_event(
     api_gateway_event: Any,

@@ -11,8 +11,6 @@ from app.api.partner.key_notify import _reported_at, report_partner_outcome
 from app.api.partner.token_auth import require_api_token
 from app.exceptions import AuthenticationError, AuthorizationError
 
-pytestmark = pytest.mark.seed_grants
-
 _USER_KEY = "00000000-0000-4000-8000-000000000001"
 _ADMIN_KEY = "00000000-0000-4000-8000-000000000002"
 
@@ -76,6 +74,31 @@ def test_same_kind_waits_a_minute(monkeypatch: pytest.MonkeyPatch) -> None:
     report_partner_outcome(event, _response(404, "Not found"), now=30)
     report_partner_outcome(event, _response(200), now=61)
     assert calls == ["allowed", "denied", "allowed"]
+
+
+def test_unknown_partner_path_still_checks_the_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.api.partner import token_auth
+
+    reads = {"n": 0}
+    real = token_auth.stored_key_group
+
+    def counted(key_id: str) -> str:
+        reads["n"] += 1
+        return real(key_id)
+
+    monkeypatch.setattr(token_auth, "stored_key_group", counted)
+    unknown = _event("GET", key_id=_ADMIN_KEY, scope="admin") | {
+        "path": "/v1/partner/billing/nope"
+    }
+    with pytest.raises(AuthorizationError, match="not granted"):
+        require_api_token(unknown, "GET")
+    assert reads["n"] == 1
+    monkeypatch.setenv("PARTNER_TOKEN_WRITES_ENABLED", "false")
+    denied = _event("POST", key_id=_USER_KEY) | {"path": "/v1/partner/billing/nope"}
+    with pytest.raises(AuthorizationError, match="writes are disabled"):
+        require_api_token(denied, "POST")
 
 
 def test_token_gate_does_not_report(monkeypatch: pytest.MonkeyPatch) -> None:

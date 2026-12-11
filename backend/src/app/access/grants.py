@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 from typing import Any
 from uuid import uuid4
 
@@ -21,6 +22,10 @@ from sqlalchemy.orm import Session
 
 logger = get_logger(__name__)
 
+_request_grants: contextvars.ContextVar[dict[str, set[str]] | None] = (
+    contextvars.ContextVar("access_grant_rows", default=None)
+)
+
 
 def grants_for(group_name: str) -> frozenset[str]:
     """Scopes held by a group. Admin is the full catalogue. Reads the table."""
@@ -31,7 +36,8 @@ def grants_for(group_name: str) -> frozenset[str]:
 
 
 def invalidate_grant_cache() -> None:
-    """Retained for callers. Grants are read from the table on each check."""
+    """Drop grant rows cached for this invocation. The next check reads again."""
+    _request_grants.set(None)
 
 
 def grid_payload() -> dict[str, Any]:
@@ -141,6 +147,15 @@ def _sets_from_normalized(
 
 
 def _load_editable() -> dict[str, set[str]]:
+    cached = _request_grants.get()
+    if cached is not None:
+        return cached
+    loaded = _query_editable()
+    _request_grants.set(loaded)
+    return loaded
+
+
+def _query_editable() -> dict[str, set[str]]:
     try:
         with Session(get_engine()) as session:
             rows = session.execute(

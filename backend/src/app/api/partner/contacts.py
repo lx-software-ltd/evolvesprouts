@@ -16,6 +16,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_contact_notes import (
     create_contact_note,
     delete_contact_note,
@@ -37,7 +38,7 @@ from app.api.admin_entities_helpers import (
 from app.api.admin_entities_serializers import serialize_contact_summary
 from app.api.admin_request import encode_cursor, parse_cursor, parse_uuid, query_param
 from app.api.admin_validators import validate_string_length
-from app.api.shared_request import route_has_prefix, split_route_parts
+from app.api.shared_request import split_route_parts
 from app.api.partner.token_auth import require_api_token, token_actor_sub
 from app.db.engine import get_engine
 from app.db.repositories import ContactRepository
@@ -51,17 +52,22 @@ from app.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    return route_known_under(path, "/v1/partner/contacts")
+
+
 def handle_partner_contacts_request(
     event: Mapping[str, Any],
     method: str,
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/public/contacts routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "contacts"):
+    if not route_exists(path):
         return not_found(event)
 
     token = require_api_token(event, method)
+    parts = split_route_parts(path)
     actor_sub = token_actor_sub(token)
 
     if len(parts) == 3 and parts[2] == "merge":

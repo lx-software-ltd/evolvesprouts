@@ -1509,6 +1509,11 @@ function assertPartnerKeyNotify(template: Template): void {
   if (variables.ADMIN_GROUP !== "admin") {
     throw new Error(`admin group env is ${JSON.stringify(variables.ADMIN_GROUP)}`);
   }
+  if (variables.ASSET_DOWNLOAD_LINK_EXPIRY_DAYS !== "9999") {
+    throw new Error(
+      `download link expiry is ${JSON.stringify(variables.ASSET_DOWNLOAD_LINK_EXPIRY_DAYS)}`,
+    );
+  }
   const policies = JSON.stringify(template.findResources("AWS::IAM::Policy"));
   if (!policies.includes(functionName) || !policies.includes("lambda:InvokeFunction")) {
     throw new Error("admin role is missing the partner-key invoke");

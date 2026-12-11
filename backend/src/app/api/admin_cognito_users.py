@@ -355,10 +355,12 @@ def _replace_staff_groups(
     *,
     restore: set[str] | None = None,
 ) -> None:
-    current = {group for group in current_groups if isinstance(group, str)}
-    desired = (
-        restore if restore is not None else ({next_group} if next_group else set())
-    )
+    staff = set(_staff_groups())
+    current = {
+        group for group in current_groups if isinstance(group, str) and group in staff
+    }
+    wanted = restore if restore is not None else ({next_group} if next_group else set())
+    desired = {group for group in wanted if isinstance(group, str) and group in staff}
     for group_name in current - desired:
         _invoke(
             "admin_remove_user_from_group",
@@ -483,7 +485,11 @@ def _invoke(action: str, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def _raise_proxy_error(exc: AwsProxyError, *, username: str) -> NoReturn:
-    if exc.code in {"UsernameExistsException", "AliasExistsException"}:
+    if exc.code == "UsernameExistsException":
+        raise ConflictError(
+            "A user with this email already exists", field="email"
+        ) from exc
+    if exc.code == "AliasExistsException":
         raise ConflictError(
             "A user with this email already exists", field="email"
         ) from exc

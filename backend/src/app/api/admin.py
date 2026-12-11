@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from app.access.gate import access_denied_response
+from app.access.gate import access_denied_response, begin_access_reads
 from app.api.admin_access import handle_admin_access_request
 from app.api.admin_api_keys import handle_admin_api_keys_request
 from app.api.admin_audit_logs import handle_admin_audit_logs_request
@@ -376,6 +376,7 @@ def lambda_handler(event: Mapping[str, Any], context: Any) -> dict[str, Any]:
     _first_invocation_pending = False
     request_id = event.get("requestContext", {}).get("requestId", "")
     set_request_context(req_id=request_id)
+    begin_access_reads()
     try:
         raw_path = event.get("path")
         gateway_path = raw_path if isinstance(raw_path, str) else ""

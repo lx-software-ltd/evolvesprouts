@@ -2,14 +2,19 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockListAuditLogs, mockListApiKeys, mockListCognitoUsers, mockUseAuth, mockGetAccessScopes } =
+const { mockListAuditLogs, mockListApiKeys, mockListCognitoUsers, mockUseAuth, mockGetAccessScopes, mockPush } =
   vi.hoisted(() => ({
     mockListAuditLogs: vi.fn(),
     mockListApiKeys: vi.fn(),
     mockListCognitoUsers: vi.fn(),
     mockUseAuth: vi.fn(),
     mockGetAccessScopes: vi.fn(() => new Promise(() => undefined)),
+    mockPush: vi.fn(),
   }));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
 
 vi.mock('@/lib/access-api', () => ({
   getMeScopes: () => new Promise(() => undefined),
@@ -51,6 +56,7 @@ describe('AuditLogsPage', () => {
     mockListCognitoUsers.mockResolvedValue({ items: [], next_cursor: null });
     mockGetAccessScopes.mockReset();
     mockGetAccessScopes.mockImplementation(() => new Promise(() => undefined));
+    mockPush.mockReset();
   });
 
   it('asks before leaving unsaved permission edits', async () => {
@@ -82,6 +88,40 @@ describe('AuditLogsPage', () => {
       expect(screen.getByRole('table')).toBeInTheDocument();
     });
     expect(screen.queryByRole('checkbox', { name: 'Contacts Manager' })).not.toBeInTheDocument();
+  });
+
+  it('asks before a sidebar link leaves unsaved permission edits', async () => {
+    mockGetAccessScopes.mockResolvedValue({
+      version: 1,
+      scopes: [
+        {
+          key: 'contacts.view',
+          label: 'Contacts',
+          description: 'View contacts.',
+          door: 'both',
+          kind: 'view',
+          sort_order: 1,
+          grants: { admin: true, manager: false, instructor: false, user: false },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<AuditLogsPage />);
+    const link = document.createElement('a');
+    link.href = '/contacts';
+    link.textContent = 'Contacts';
+    document.body.appendChild(link);
+    await user.click(screen.getByRole('button', { name: 'Permissions' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Contacts Manager' }));
+    await user.click(link);
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('leave this page');
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: 'Contacts Manager' })).toBeChecked();
+    await user.click(link);
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(mockPush).toHaveBeenCalledWith('/contacts');
+    link.remove();
   });
 
   it('switches to the Users tab', async () => {

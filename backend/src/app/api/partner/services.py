@@ -11,7 +11,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from app.api.admin_request import parse_uuid, route_has_prefix, split_route_parts
+from app.access.partner_routes import route_known_under
+from app.api.admin_request import parse_uuid, split_route_parts
 from app.api.admin_service_instances_list import list_instances_global
 from app.api.admin_services import (
     create_service,
@@ -25,17 +26,22 @@ from app.api.partner.token_auth import require_api_token, token_actor_sub
 from app.utils import method_not_allowed, not_found
 
 
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    return route_known_under(path, "/v1/partner/services")
+
+
 def handle_partner_services_request(
     event: Mapping[str, Any],
     method: str,
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/public/services routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "services"):
+    if not route_exists(path):
         return not_found(event)
 
     token = require_api_token(event, method)
+    parts = split_route_parts(path)
     actor_sub = token_actor_sub(token)
 
     if len(parts) == 2:

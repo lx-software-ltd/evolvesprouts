@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_locations import (
     create_location,
     geocode_location,
@@ -19,12 +20,17 @@ from app.api.admin_locations import (
     serialize_location,
     update_location,
 )
-from app.api.admin_request import parse_uuid, route_has_prefix, split_route_parts
+from app.api.admin_request import parse_uuid, split_route_parts
 from app.api.partner.token_auth import require_api_token
 from app.db.engine import get_engine
 from app.db.repositories import LocationRepository
 from app.exceptions import NotFoundError
 from app.utils import json_response, method_not_allowed, not_found
+
+
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    return route_known_under(path, "/v1/partner/locations")
 
 
 def handle_partner_locations_request(
@@ -33,11 +39,11 @@ def handle_partner_locations_request(
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/public/locations routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "locations"):
+    if not route_exists(path):
         return not_found(event)
 
     require_api_token(event, method)
+    parts = split_route_parts(path)
 
     if len(parts) == 3 and parts[2] == "geocode":
         if method == "POST":

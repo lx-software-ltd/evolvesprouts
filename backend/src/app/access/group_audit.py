@@ -28,7 +28,12 @@ def record_group_change(
     request_id: str,
     revert: Callable[[], None] | None = None,
 ) -> None:
-    """Audit a real group change. A closed database rolls the group back."""
+    """Audit a real group change. A closed database rolls the group back.
+
+    When the rollback itself fails, the group may still be the new one and
+    nothing was audited. That case logs the target and both groups, then
+    returns 503 chained from the rollback error.
+    """
     if not target_sub or previous_group == next_group:
         return
     try:
@@ -48,12 +53,15 @@ def record_group_change(
             try:
                 revert()
             except (AppError, AwsProxyError, OSError, RuntimeError) as rollback_error:
-                logger.warning(
-                    "group_change_rollback_failed %s",
+                logger.error(
+                    "access_integrity group_change_rollback_failed "
+                    "target_sub=%s previous_group=%s next_group=%s error=%s",
+                    target_sub,
+                    previous_group,
+                    next_group,
                     type(rollback_error).__name__,
                 )
                 raise ServiceUnavailable(
-                    "Could not record the group change and could not restore "
-                    "the previous groups"
-                ) from exc
+                    "The group change was not recorded and could not be undone"
+                ) from rollback_error
         raise ServiceUnavailable("Could not record the group change") from exc

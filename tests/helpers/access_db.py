@@ -39,7 +39,22 @@ def sqlite_access_engine() -> Engine:
         connection.execute(text(ddl))
     with engine.begin() as connection:
         connection.execute(
-            text("CREATE TABLE access_group_scopes (group_name TEXT, scope_key TEXT)")
+            text(
+                "CREATE TABLE access_group_scopes ("
+                "group_name TEXT NOT NULL, "
+                "scope_key TEXT NOT NULL, "
+                "PRIMARY KEY (group_name, scope_key))"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE access_grid_revision ("
+                "id INTEGER PRIMARY KEY, "
+                "version INTEGER NOT NULL)"
+            )
+        )
+        connection.execute(
+            text("INSERT INTO access_grid_revision (id, version) VALUES (1, 1)")
         )
         connection.execute(text("CREATE TABLE assets (id TEXT, asset_type TEXT)"))
         connection.execute(

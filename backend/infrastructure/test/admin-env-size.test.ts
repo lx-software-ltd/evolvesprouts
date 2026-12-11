@@ -47,9 +47,10 @@ const bytes = synthAdminEnvBytes();
 // expressions, so this number is directional rather than exact, but a
 // generous soft cap keeps obvious regressions out of main.
 // PARTNER_KEY_NOTIFY_FUNCTION is the literal name lxsoftware-partner-key-notify,
-// so that field is the same size at deploy as in this synth. 3900 leaves
-// 196 bytes under the 4096 hard limit.
-const SOFT_LIMIT = 3900;
+// so that field is the same size at deploy as in this synth.
+// ASSET_DOWNLOAD_LINK_EXPIRY_DAYS is the literal "9999", matching the code
+// default. 3920 leaves 176 bytes under the 4096 hard limit.
+const SOFT_LIMIT = 3920;
 if (bytes >= SOFT_LIMIT) {
   throw new Error(
     `Admin Lambda env-var JSON is ${bytes} bytes (synth form); soft limit ` +

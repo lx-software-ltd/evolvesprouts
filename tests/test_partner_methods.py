@@ -7,11 +7,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-import pytest
-
 from app.api.admin import lambda_handler
-
-pytestmark = pytest.mark.seed_grants
 
 _PARTNER_YAML = Path(__file__).resolve().parents[1] / "docs" / "api" / "partner.yaml"
 _METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")

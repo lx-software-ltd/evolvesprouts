@@ -1,9 +1,15 @@
-"""Before-and-after access matrix.
+"""Access matrix against the rules at af5ffdf21.
 
-The before column is the phase-2 rule: staff follow the seed, and partner
-billing still requires billing_enabled. The after column is enforce(). The
-only accepted difference is an admin key with billing_enabled false, which
-now includes partner billing.
+The before column is the API Gateway allow-list plus the handler checks
+at that commit. It does not call required_scopes or SEED_GRANTS. Admin
+routes admitted admin, manager, and instructor. The Cognito user group
+was not in that list, so a User person was denied /v1/admin/*. User asset
+routes admitted any signed-in person. Partner routes admitted an API
+token. A user token was GET-only. Partner billing also required an admin
+token with billing_enabled. PUT /v1/admin/access-scopes did not exist;
+the admin authorizer still admitted its allow-list to the catch-all.
+
+The after column is enforce(). Every difference is recorded.
 
 Skipped on PostgreSQL unless TEST_DATABASE_URL is set. The same assertions
 also run against SQLite so a machine without Postgres still executes them.
@@ -11,12 +17,11 @@ also run against SQLite so a machine without Postgres still executes them.
 
 from __future__ import annotations
 
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from app.access.catalog import ACCESS_SENTINEL, ALL_SCOPE_KEYS, SEED_GRANTS
 from app.access.gate import enforce, stored_key_group
-from app.access.registry import AUTHENTICATED, required_scopes
 from app.db.models.api_key import ApiKey
 from app.exceptions import AuthenticationError, AuthorizationError
 from sqlalchemy import create_engine, text
@@ -31,15 +36,61 @@ pytestmark = pytest.mark.access_real
 _ROUTES = (
     ("GET", "/v1/admin/assets"),
     ("POST", "/v1/admin/assets"),
+    ("GET", "/v1/admin/contacts"),
+    ("POST", "/v1/admin/contacts"),
     ("GET", "/v1/admin/billing/invoices"),
     ("POST", "/v1/admin/billing/invoices"),
+    ("POST", "/v1/admin/billing/payments"),
+    ("POST", "/v1/admin/billing/allocations"),
     ("PUT", "/v1/admin/access-scopes"),
     ("GET", "/v1/user/assets"),
+    ("GET", "/v1/partner/guides"),
     ("GET", "/v1/partner/whatsapp/conversations"),
     ("GET", "/v1/partner/meta/conversations"),
     ("POST", "/v1/partner/contacts"),
     ("GET", "/v1/partner/billing/invoices"),
     ("POST", "/v1/partner/billing/invoices"),
+    ("POST", "/v1/partner/billing/payments"),
+    ("POST", "/v1/partner/billing/allocations"),
+)
+
+# One non-billing read and write for each group, and one write for each money scope.
+_NON_BILLING = {
+    "admin-person": (("GET", "/v1/admin/contacts"), ("POST", "/v1/admin/contacts")),
+    "manager-person": (("GET", "/v1/admin/contacts"), ("POST", "/v1/admin/contacts")),
+    "instructor-person": (
+        ("GET", "/v1/admin/contacts"),
+        ("POST", "/v1/admin/contacts"),
+    ),
+    "user-person": (("GET", "/v1/admin/contacts"), ("POST", "/v1/admin/contacts")),
+    "admin-off": (("GET", "/v1/partner/guides"), ("POST", "/v1/partner/contacts")),
+    "admin-on": (("GET", "/v1/partner/guides"), ("POST", "/v1/partner/contacts")),
+    "user-key": (("GET", "/v1/partner/guides"), ("POST", "/v1/partner/contacts")),
+}
+_MONEY_WRITES = (
+    ("POST", "/v1/admin/billing/invoices"),
+    ("POST", "/v1/admin/billing/payments"),
+    ("POST", "/v1/admin/billing/allocations"),
+    ("POST", "/v1/partner/billing/invoices"),
+    ("POST", "/v1/partner/billing/payments"),
+    ("POST", "/v1/partner/billing/allocations"),
+)
+
+# api-stack.ts at af5ffdf21: ALLOWED_GROUPS was admin, manager, instructor.
+_ADMIN_GROUPS = frozenset({"admin", "manager", "instructor"})
+# api_keys.scope at af5ffdf21 was admin or user.
+_KEY_SCOPES = frozenset({"admin", "user"})
+
+# before, after. before is the af5ffdf21 decision. after is enforce().
+_DIFFERENCES = (
+    ("manager-person", "PUT", "/v1/admin/access-scopes", True, False),
+    ("instructor-person", "PUT", "/v1/admin/access-scopes", True, False),
+    ("user-person", "GET", "/v1/admin/assets", False, True),
+    ("user-person", "GET", "/v1/admin/contacts", False, True),
+    ("admin-off", "GET", "/v1/partner/billing/invoices", False, True),
+    ("admin-off", "POST", "/v1/partner/billing/invoices", False, True),
+    ("admin-off", "POST", "/v1/partner/billing/payments", False, True),
+    ("admin-off", "POST", "/v1/partner/billing/allocations", False, True),
 )
 
 
@@ -53,7 +104,7 @@ def _engine_url(url: str) -> str:
     return url
 
 
-def _legacy(
+def _before(
     kind: str,
     group: str,
     method: str,
@@ -61,30 +112,20 @@ def _legacy(
     *,
     billing_enabled: bool,
 ) -> bool:
-    """Phase-2 decision, including billing_enabled on partner billing."""
+    """Authorization at af5ffdf21: authorizer allow-list, then handler checks."""
     if path.startswith("/v1/user/assets"):
         return kind == "person"
-    if kind == "key" and not path.startswith("/v1/partner/"):
-        return False
-    if kind == "person" and path.startswith("/v1/partner/"):
-        return False
-    if kind == "key" and group == "user" and method != "GET":
-        return False
-    if (
-        "/billing" in path
-        and path.startswith("/v1/partner/")
-        and not (group == "admin" and billing_enabled)
-    ):
-        return False
-    needed = required_scopes(path, method)
-    if needed in {None, AUTHENTICATED}:
-        return kind == "person" or needed is None
-    if needed == ():
-        return False
-    if ACCESS_SENTINEL in needed:
-        return kind == "person" and group == "admin"
-    held = ALL_SCOPE_KEYS if group == "admin" else SEED_GRANTS.get(group, frozenset())
-    return any(scope in held for scope in needed)
+    if path.startswith("/v1/admin/"):
+        return kind == "person" and group in _ADMIN_GROUPS
+    if path.startswith("/v1/partner/"):
+        if kind != "key" or group not in _KEY_SCOPES:
+            return False
+        if group == "user" and method != "GET":
+            return False
+        if "/billing" in path:
+            return group == "admin" and billing_enabled
+        return True
+    return False
 
 
 def _person(
@@ -128,6 +169,7 @@ def _callers() -> tuple[tuple[str, str, str, bool], ...]:
         ("admin-person", "person", "admin", False),
         ("manager-person", "person", "manager", False),
         ("instructor-person", "person", "instructor", False),
+        ("user-person", "person", "user", False),
         ("member", "person", "", False),
         ("anonymous", "anonymous", "", False),
         ("admin-off", "key", "admin", False),
@@ -175,19 +217,21 @@ def _run_matrix(engine: Engine) -> None:
         )
         session.commit()
 
-    widened: list[tuple[str, str, str]] = []
+    changed: list[tuple[str, str, str, bool, bool]] = []
+    covered: set[tuple[str, str, str]] = set()
     for name, kind, group, billing_enabled in _callers():
         for method, path in _ROUTES:
             partner = path.startswith("/v1/partner/")
             if (kind == "key") != partner:
                 continue
-            before = _legacy(
+            before = _before(
                 "person" if kind == "person" else kind,
                 group,
                 method,
                 path,
                 billing_enabled=billing_enabled,
             )
+            covered.add((name, method, path))
             if kind == "key":
                 event = _key(str(ids[name]), group, method, path)
                 assert stored_key_group(str(ids[name])) == group
@@ -197,9 +241,7 @@ def _run_matrix(engine: Engine) -> None:
                 event = _person(group, method, path, signed_in=True)
             after = _allowed(event, method, path)
             if before != after:
-                widened.append((name, method, path))
-            else:
-                assert after is before
+                changed.append((name, method, path, before, after))
             if name == "admin-person" and path == "/v1/admin/assets":
                 assert before and after
             if name == "instructor-person" and (method, path) == (
@@ -207,6 +249,9 @@ def _run_matrix(engine: Engine) -> None:
                 "/v1/admin/assets",
             ):
                 assert before and after
+            if name == "user-person" and (method, path) == ("GET", "/v1/admin/assets"):
+                assert before is False
+                assert after is True
             if name == "member" and path == "/v1/user/assets" and method == "GET":
                 assert before and after
             if name == "anonymous" and path == "/v1/user/assets":
@@ -216,10 +261,17 @@ def _run_matrix(engine: Engine) -> None:
             if name == "user-key" and method == "POST":
                 assert not before and not after
 
-    assert widened == [
-        ("admin-off", "GET", "/v1/partner/billing/invoices"),
-        ("admin-off", "POST", "/v1/partner/billing/invoices"),
-    ]
+    assert tuple(changed) == _DIFFERENCES
+    for name, pairs in _NON_BILLING.items():
+        for method, path in pairs:
+            assert (name, method, path) in covered
+    for staff in ("admin", "manager", "instructor"):
+        for method, path in _MONEY_WRITES:
+            if path.startswith("/v1/admin/"):
+                assert _before("person", staff, method, path, billing_enabled=False)
+    assert not _before(
+        "person", "user", "POST", "/v1/admin/billing/payments", billing_enabled=False
+    )
     admin_key = str(ids["admin-off"])
     assert not _allowed(
         _key(admin_key, "admin", "GET", "/v1/admin/assets"), "GET", "/v1/admin/assets"
@@ -244,6 +296,16 @@ def test_access_matrix_on_sqlite(monkeypatch: pytest.MonkeyPatch) -> None:
         _run_matrix(engine)
     finally:
         engine.dispose()
+
+
+def test_before_column_does_not_use_the_new_gate() -> None:
+    source = Path(__file__).read_text()
+    start = source.index("def _before(")
+    end = source.index("\ndef _person(")
+    body = source[start:end]
+    assert "required_scopes" not in body
+    assert "SEED_GRANTS" not in body
+    assert "enforce(" not in body
 
 
 def test_database_access_matrix(monkeypatch: pytest.MonkeyPatch) -> None:

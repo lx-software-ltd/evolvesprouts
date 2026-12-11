@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -9,7 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from app.access.catalog import ACCESS_SENTINEL, effective_group
-from app.access.grants import grants_for
+from app.access.grants import grants_for, invalidate_grant_cache
 from app.access.partner_routes import partner_route_known
 from app.access.registry import AUTHENTICATED, reclassify_scopes, required_scopes
 from app.access.stored import stored_types
@@ -21,6 +22,16 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 logger = get_logger(__name__)
+
+_request_keys: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "access_key_groups", default=None
+)
+
+
+def begin_access_reads() -> None:
+    """Drop grant and key rows cached for the previous invocation."""
+    _request_keys.set(None)
+    invalidate_grant_cache()
 
 
 def access_denied_response(
@@ -88,6 +99,17 @@ def _key_engine() -> Any:
 
 def stored_key_group(key_id: str) -> str:
     """Re-read the key's group. A missing, expired, or unreadable key is denied."""
+    cached = _request_keys.get()
+    if cached is not None and key_id in cached:
+        return cached[key_id]
+    group = _read_stored_key(key_id)
+    remembered = dict(cached or {})
+    remembered[key_id] = group
+    _request_keys.set(remembered)
+    return group
+
+
+def _read_stored_key(key_id: str) -> str:
     try:
         from app.db.models.api_key import ApiKey
 

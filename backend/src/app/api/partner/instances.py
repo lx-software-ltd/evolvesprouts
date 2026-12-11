@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_request import parse_uuid, split_route_parts
 from app.api.admin_service_instances import (
     _create_instance,
@@ -20,6 +21,14 @@ from app.api.admin_service_instances import (
     _update_instance,
 )
 from app.utils import method_not_allowed, not_found
+
+
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    normalized = path.rstrip("/") or "/"
+    return "/instances" in normalized and route_known_under(
+        normalized, "/v1/partner/services"
+    )
 
 
 def handle_partner_service_instances_request(

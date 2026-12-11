@@ -30,7 +30,7 @@ def required_scopes(
     if not _protected(normalized):
         return None
     if normalized.startswith("/v1/partner/") and not partner_route_known(normalized):
-        return None
+        return ()
     if normalized.startswith("/v1/user/assets"):
         return AUTHENTICATED
     found = _match(normalized, method.upper(), query or {}, body or {}, stored or {})

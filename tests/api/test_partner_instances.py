@@ -9,8 +9,6 @@ from app.api.partner import instances as pinstances
 from app.api.partner import services as pservices
 from app.exceptions import AuthorizationError
 
-pytestmark = pytest.mark.seed_grants
-
 
 def _token_event(
     api_gateway_event: Any,

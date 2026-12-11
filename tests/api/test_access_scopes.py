@@ -18,8 +18,6 @@ from app.access.registry import required_scopes
 from app.api.admin import _CANONICAL_ROUTES
 from app.exceptions import AuthorizationError
 
-pytestmark = pytest.mark.seed_grants
-
 
 def _event(
     path: str,
@@ -74,21 +72,50 @@ def test_hierarchy_and_unknown_names() -> None:
 
 
 def test_every_protected_route_maps_to_a_scope() -> None:
-    from app.access.partner_routes import PARTNER_ROUTE_TEMPLATES
+    from app.access.partner_routes import partner_route_known
 
     for path, _exact, _handler in _CANONICAL_ROUTES:
         protected = path.startswith(("/v1/admin", "/v1/partner", "/v1/user"))
         for method in ("GET", "POST", "DELETE"):
             decision = required_scopes(path, method)
-            if path.startswith("/v1/partner/") and decision is None:
-                assert any(
-                    template == path or template.startswith(path + "/")
-                    for template in PARTNER_ROUTE_TEMPLATES
-                ), path
+            if path.startswith("/v1/partner/") and not partner_route_known(path):
+                assert decision == (), path
             elif protected:
                 assert decision, (path, method)
             else:
                 assert decision is None, path
+
+
+def test_one_request_reuses_grant_and_key_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.access import gate, grants
+
+    grant_reads = {"n": 0}
+    key_reads = {"n": 0}
+
+    def grants_once() -> dict[str, set[str]]:
+        grant_reads["n"] += 1
+        return {"manager": {"contacts.view"}}
+
+    def key_once(_key_id: str) -> str:
+        key_reads["n"] += 1
+        return "manager"
+
+    monkeypatch.setattr(grants, "_query_editable", grants_once)
+    monkeypatch.setattr(gate, "_read_stored_key", key_once)
+    gate.begin_access_reads()
+    assert "contacts.view" in grants.grants_for("manager")
+    grants.grants_for("manager")
+    assert gate.stored_key_group("same-key") == "manager"
+    gate.stored_key_group("same-key")
+    assert grant_reads["n"] == 1
+    assert key_reads["n"] == 1
+    gate.begin_access_reads()
+    grants.grants_for("manager")
+    gate.stored_key_group("same-key")
+    assert grant_reads["n"] == 2
+    assert key_reads["n"] == 2
 
 
 def test_unmapped_staff_route_is_denied() -> None:

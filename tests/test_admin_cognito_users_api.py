@@ -547,10 +547,63 @@ def test_group_audit_failure_restores_every_previous_staff_group(
     assert added.count("manager") == 1
 
 
-def test_failed_rollback_still_reports_the_audit_failure(
-    monkeypatch: pytest.MonkeyPatch,
+def test_group_replace_leaves_a_federated_group(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
 ) -> None:
-    from app.access.group_audit import record_group_change
+    removed: list[str] = []
+    added: list[str] = []
+
+    def fake_invoke(
+        _service: str, action: str, params: dict[str, Any]
+    ) -> dict[str, Any]:
+        if action == "admin_get_user":
+            return _admin_user(
+                "ada@example.com", sub="sub-ada", email="ada@example.com"
+            )
+        if action == "admin_list_groups_for_user":
+            return {
+                "Groups": [
+                    {"GroupName": "admin"},
+                    {"GroupName": "federation_Google"},
+                ]
+            }
+        if action == "admin_remove_user_from_group":
+            removed.append(str(params["GroupName"]))
+            return {}
+        if action == "admin_add_user_to_group":
+            added.append(str(params["GroupName"]))
+            return {}
+        raise AssertionError(action)
+
+    def _fail(**kwargs: Any) -> None:
+        revert = kwargs.get("revert")
+        if revert is not None:
+            revert()
+        raise ServiceUnavailable("Could not record the group change")
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+    monkeypatch.setattr("app.api.admin_cognito_users.record_group_change", _fail)
+    with pytest.raises(ServiceUnavailable, match="group change"):
+        admin_cognito_users.handle_admin_cognito_users_request(
+            api_gateway_event(
+                method="PATCH",
+                path="/v1/admin/cognito-users/ada@example.com",
+                body=json.dumps({"group": "instructor"}),
+                authorizer_context=admin_identity,
+            ),
+            "PATCH",
+            "/v1/admin/cognito-users/ada@example.com",
+        )
+    assert "federation_Google" not in removed
+    assert "federation_Google" not in added
+    assert removed == ["admin", "instructor"]
+    assert added == ["instructor", "admin"]
+
+
+def _closed_audit(monkeypatch: pytest.MonkeyPatch) -> None:
     from sqlalchemy.exc import SQLAlchemyError
 
     class _Session:
@@ -577,18 +630,60 @@ def test_failed_rollback_still_reports_the_audit_failure(
         "app.access.group_audit.set_audit_context", lambda *_a, **_k: None
     )
 
+
+def test_failed_rollback_logs_the_target_and_returns_503(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from app.access.group_audit import record_group_change
+
+    _closed_audit(monkeypatch)
+
     def revert() -> None:
         raise AwsProxyError("ServiceException", "down")
 
-    with pytest.raises(ServiceUnavailable, match="could not restore"):
+    with (
+        caplog.at_level("ERROR"),
+        pytest.raises(ServiceUnavailable, match="could not be undone") as raised,
+    ):
         record_group_change(
             actor_sub="actor",
-            target_sub="target",
+            target_sub="target-sub",
             previous_group="admin",
             next_group="instructor",
             request_id="req",
             revert=revert,
         )
+    assert raised.value.status_code == 503
+    assert isinstance(raised.value.__cause__, AwsProxyError)
+    assert "access_integrity" in caplog.text
+    assert "target_sub=target-sub" in caplog.text
+    assert "previous_group=admin" in caplog.text
+    assert "next_group=instructor" in caplog.text
+    assert "down" not in caplog.text
+
+
+def test_failed_rollback_hides_an_app_error_behind_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.access.group_audit import record_group_change
+
+    _closed_audit(monkeypatch)
+
+    def revert() -> None:
+        raise AuthorizationError("Admin access is required")
+
+    with pytest.raises(ServiceUnavailable, match="could not be undone") as raised:
+        record_group_change(
+            actor_sub="actor",
+            target_sub="target-sub",
+            previous_group="manager",
+            next_group="instructor",
+            request_id="req",
+            revert=revert,
+        )
+    assert raised.value.status_code == 503
+    assert isinstance(raised.value.__cause__, AuthorizationError)
 
 
 def test_cannot_remove_own_staff_group(

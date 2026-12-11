@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_entities_deletes import delete_admin_entity_family
 from app.api.admin_entities_serializers import serialize_family_summary
 from app.api.admin_families import (
@@ -24,12 +25,17 @@ from app.api.admin_families import (
     update_family_member,
 )
 from app.api.admin_party_related import family_related_serializer_kwargs
-from app.api.admin_request import parse_uuid, route_has_prefix, split_route_parts
+from app.api.admin_request import parse_uuid, split_route_parts
 from app.api.partner.token_auth import require_api_token, token_actor_sub
 from app.db.engine import get_engine
 from app.db.repositories import FamilyRepository
 from app.exceptions import NotFoundError
 from app.utils import json_response, method_not_allowed, not_found
+
+
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    return route_known_under(path, "/v1/partner/families")
 
 
 def handle_partner_families_request(
@@ -38,11 +44,11 @@ def handle_partner_families_request(
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/public/families routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "families"):
+    if not route_exists(path):
         return not_found(event)
 
     token = require_api_token(event, method)
+    parts = split_route_parts(path)
     actor_sub = token_actor_sub(token)
 
     if len(parts) == 2:

@@ -1,8 +1,10 @@
-"""Partner routes that exist. Anything else under /v1/partner is not a route."""
+"""Partner routes that exist. Anything else under /v1/partner is not a route.
+
+The template tuple is the only route list. Handlers ask this module whether
+a path matches their prefix, so a handler does not keep a second grammar.
+"""
 
 from __future__ import annotations
-
-import re
 
 PARTNER_ROUTE_TEMPLATES: tuple[str, ...] = (
     "/v1/partner/whatsapp/conversations",
@@ -48,20 +50,33 @@ PARTNER_ROUTE_TEMPLATES: tuple[str, ...] = (
 )
 
 
-def _compile(template: str) -> re.Pattern[str]:
-    parts: list[str] = []
-    for segment in template.strip("/").split("/"):
-        if segment.startswith("{") and segment.endswith("}"):
-            parts.append(r"[^/]+")
-        else:
-            parts.append(re.escape(segment))
-    return re.compile("^/" + "/".join(parts) + "$")
-
-
-_PATTERNS = tuple(_compile(template) for template in PARTNER_ROUTE_TEMPLATES)
-
-
 def partner_route_known(path: str) -> bool:
-    """True when path is a partner route in the API spec, ignoring a trailing slash."""
+    """True when the path matches a partner template, ignoring a trailing slash."""
     normalized = path.rstrip("/") or "/"
-    return any(pattern.match(normalized) for pattern in _PATTERNS)
+    return any(_matches(normalized, template) for template in PARTNER_ROUTE_TEMPLATES)
+
+
+def route_known_under(path: str, prefix: str) -> bool:
+    """True when the path matches a template owned by the handler at prefix."""
+    normalized = path.rstrip("/") or "/"
+    prefix_n = prefix.rstrip("/")
+    if normalized != prefix_n and not normalized.startswith(prefix_n + "/"):
+        return False
+    return partner_route_known(normalized)
+
+
+def _matches(path: str, template: str) -> bool:
+    actual = _segments(path)
+    expected = _segments(template)
+    if len(actual) != len(expected):
+        return False
+    for got, exp in zip(actual, expected, strict=True):
+        if exp.startswith("{") and exp.endswith("}") and got:
+            continue
+        if got != exp:
+            return False
+    return True
+
+
+def _segments(path: str) -> tuple[str, ...]:
+    return tuple(part for part in path.split("/") if part)

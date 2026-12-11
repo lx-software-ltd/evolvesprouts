@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_billing_allocations import _create_allocation
 from app.api.admin_billing_enrollment_queries import (
     list_recent_enrollments_for_invoicing,
@@ -39,13 +40,18 @@ from app.api.assets.assets_storage import (
 from app.api.partner.billing_email import email_issued_invoice
 from app.api.partner.billing_idempotency import apply_idempotency
 from app.api.partner.token_auth import require_api_token, token_actor_sub
-from app.api.shared_request import route_has_prefix, split_route_parts
+from app.api.shared_request import split_route_parts
 from app.db.audit import session_with_audit
 from app.db.models.customer_invoice import CustomerInvoice
 from app.exceptions import NotFoundError
 from app.utils import json_response, method_not_allowed, not_found
 
 _INVOICE_ACTIONS = frozenset({"pdf", "issue", "void", "email"})
+
+
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    return route_known_under(path, "/v1/partner/billing")
 
 
 def handle_partner_billing_request(
@@ -55,7 +61,7 @@ def handle_partner_billing_request(
 ) -> dict[str, Any]:
     """Handle /v1/partner/billing routes."""
     parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "billing"):
+    if not route_exists(path):
         return not_found(event)
 
     token = require_api_token(event, method)
