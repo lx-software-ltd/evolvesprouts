@@ -147,7 +147,9 @@ def test_send_sales_form_recap_uses_run_with_retry_when_configured(
     def _fake_retry(op: Any, *args: Any, **kwargs: Any) -> None:
         retry_calls.append((op, args, kwargs))
         send_kwargs = {
-            k: v for k, v in kwargs.items() if k not in ("logger", "operation_name")
+            k: v
+            for k, v in kwargs.items()
+            if k not in ("logger", "operation_name", "should_retry")
         }
         op(*args, **send_kwargs)
 
@@ -169,6 +171,55 @@ def test_send_sales_form_recap_uses_run_with_retry_when_configured(
     assert sent["catalogue_id"] == "es.website.recap"
     assert sent["to"] == ["a@example.com"]
     assert sent["happened"] == "Media submitted"
+
+
+def test_sales_recap_retries_a_throttled_notice(monkeypatch: Any) -> None:
+    from app.services.mail_retry import MailDeliveryError
+
+    monkeypatch.setenv("SES_SENDER_EMAIL", "noreply@example.com")
+    monkeypatch.setattr(
+        n, "list_sales_recap_recipient_emails", lambda: ["a@example.com"]
+    )
+    calls = {"n": 0}
+
+    def _send(**_kwargs: Any) -> None:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise MailDeliveryError("Throttling")
+
+    monkeypatch.setattr(n, "send_notice", _send)
+    monkeypatch.setattr("app.utils.retry.time.sleep", lambda *_a, **_k: None)
+    n.send_sales_form_recap_email(
+        form_title="Media",
+        body_lines=["a"],
+        required=False,
+        retry_transient_failures=True,
+    )
+    assert calls["n"] == 3
+
+
+def test_sales_recap_does_not_retry_a_rejected_notice(monkeypatch: Any) -> None:
+    from app.services.mail_retry import MailDeliveryError
+
+    monkeypatch.setenv("SES_SENDER_EMAIL", "noreply@example.com")
+    monkeypatch.setattr(
+        n, "list_sales_recap_recipient_emails", lambda: ["a@example.com"]
+    )
+    calls = {"n": 0}
+
+    def _send(**_kwargs: Any) -> None:
+        calls["n"] += 1
+        raise MailDeliveryError("MessageRejected")
+
+    monkeypatch.setattr(n, "send_notice", _send)
+    monkeypatch.setattr("app.utils.retry.time.sleep", lambda *_a, **_k: None)
+    n.send_sales_form_recap_email(
+        form_title="Media",
+        body_lines=["a"],
+        required=False,
+        retry_transient_failures=True,
+    )
+    assert calls["n"] == 1
 
 
 def test_build_contact_us_recap_lines_includes_intent_summary() -> None:

@@ -695,9 +695,10 @@ def test_email_invoice_accepts_comma_separated_recipients(
 
     def _fake_send_invoice_email(
         _session: Any, *, invoice_id: UUID, to_addresses: list[str]
-    ) -> None:
+    ) -> bool:
         captured["invoice_id"] = invoice_id
         captured["to_addresses"] = to_addresses
+        return True
 
     patch_billing_sessions(monkeypatch, _fake_session)
     monkeypatch.setattr(
@@ -717,6 +718,35 @@ def test_email_invoice_accepts_comma_separated_recipients(
     assert r["statusCode"] == 200
     assert captured["invoice_id"] == inv_id
     assert captured["to_addresses"] == ["a@example.com", "b@example.com"]
+
+
+def test_email_invoice_reports_a_refused_send(
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    inv_id = uuid4()
+
+    @contextmanager
+    def _fake_session(_u: str, _r: str | None) -> Any:
+        yield MagicMock()
+
+    patch_billing_sessions(monkeypatch, _fake_session)
+    monkeypatch.setattr(
+        "app.api.admin_billing_invoices.send_invoice_email",
+        lambda *_a, **_k: False,
+    )
+    ev = api_gateway_event(
+        method="POST",
+        path=f"/v1/admin/billing/invoices/{inv_id}/email",
+        body=json.dumps({"toEmail": "a@example.com"}),
+        authorizer_context=admin_identity,
+    )
+    with pytest.raises(ValidationError, match="not sent") as caught:
+        admin_billing.handle_admin_billing_request(
+            ev, "POST", f"/v1/admin/billing/invoices/{inv_id}/email"
+        )
+    assert caught.value.status_code == 502
 
 
 def test_email_invoice_rejects_invalid_email(

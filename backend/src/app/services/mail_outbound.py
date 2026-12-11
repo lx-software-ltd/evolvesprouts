@@ -5,15 +5,12 @@
 from __future__ import annotations
 
 import os
-import sys
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
-# The copied kit imports itself as mail_kit. Only this sender adds that path.
-_APP_DIR = str(Path(__file__).resolve().parents[1])
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
+from app.mail_kit_load import ensure_mail_kit
+
+ensure_mail_kit()
 
 from botocore.exceptions import BotoCoreError, ClientError
 from mail_kit.model import Delivery, Message

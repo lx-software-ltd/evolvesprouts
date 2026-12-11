@@ -68,7 +68,7 @@ def _patch_mail(monkeypatch: pytest.MonkeyPatch, invoice: object) -> list[list[s
     monkeypatch.setattr(
         billing_email,
         "send_invoice_email",
-        lambda _session, *, invoice_id, to_addresses: sent.append(to_addresses),
+        lambda _session, *, invoice_id, to_addresses: sent.append(to_addresses) or True,
     )
     return sent
 
@@ -130,6 +130,19 @@ def test_email_sends_when_the_address_is_on_the_invoice(
     )
     assert response["statusCode"] == 200
     assert sent == [["payer@example.com"]]
+
+
+def test_email_reports_a_refused_send(monkeypatch: pytest.MonkeyPatch) -> None:
+    _patch_mail(monkeypatch, _invoice())
+    monkeypatch.setattr(billing_email, "send_invoice_email", lambda *_a, **_k: False)
+    with pytest.raises(ValidationError, match="not sent") as caught:
+        billing_email.email_issued_invoice(
+            _email_event("payer@example.com"),
+            uuid4(),
+            user_sub="api-key:test",
+            request_id="req",
+        )
+    assert caught.value.status_code == 502
 
 
 def test_pdf_download_does_not_sign_a_missing_preview(

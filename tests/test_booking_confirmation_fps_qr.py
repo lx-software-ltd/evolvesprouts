@@ -161,4 +161,6 @@ def test_send_booking_confirmation_falls_back_when_fps_qr_invalid(
     kwargs = mime.call_args.kwargs
     assert kwargs["png_bytes"] is None
     assert kwargs["catalogue_id"] == "es.booking.confirmed"
-    assert "FPS" in kwargs["body_html"]
+    assert "Use the FPS QR code below" in kwargs["body_html"]
+    assert "cid:fps_qr" not in kwargs["body_html"]
+    assert "Use the FPS QR code below" in kwargs["body_text"]

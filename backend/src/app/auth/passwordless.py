@@ -8,13 +8,11 @@ import logging
 import os
 import secrets
 import string
-import sys
-from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-_APP_DIR = str(Path(__file__).resolve().parents[1])
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
+from app.mail_kit_load import ensure_mail_kit
+
+ensure_mail_kit()
 
 from mail_kit.model import (
     Action,
@@ -26,7 +24,7 @@ from mail_kit.model import (
     Template,
 )
 
-from app.services.mail_outbound import deliver
+from app.services.mail_outbound import deliver, mail_environment
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +47,7 @@ def _generate_code(length: int = 6) -> str:
 def send_sign_in_email(email: str, code: str) -> None:
     from_address = os.getenv("SES_FROM_ADDRESS", "")
     if not from_address:
-        logger.warning("SES_FROM_ADDRESS not set; skipping email send.")
-        return
+        raise RuntimeError("SES_FROM_ADDRESS is not set")
 
     login_link = _build_login_link(os.getenv("LOGIN_LINK_BASE_URL", ""), email, code)
     blocks: list[Headline | Paragraph | Code | Action] = [
@@ -62,7 +59,7 @@ def send_sign_in_email(email: str, code: str) -> None:
         blocks.append(Action("Sign in", login_link))
     blocks.append(Paragraph("If you did not request this, you can ignore this email."))
     reply_to = os.getenv("SUPPORT_EMAIL", "").strip() or from_address
-    deliver(
+    result = deliver(
         Message(
             catalogue_id="es.auth.sign-in",
             template=Template.ACCOUNT,
@@ -76,9 +73,13 @@ def send_sign_in_email(email: str, code: str) -> None:
             from_name="Evolve Sprouts",
             to=(email,),
             reply_to=reply_to,
-            environment="staging",
+            environment=mail_environment(),
         ),
     )
+    if not result.ok:
+        raise RuntimeError(
+            result.error or result.skipped or "sign-in mail was not sent"
+        )
 
 
 def build_challenge(code_length: int = 6) -> dict:

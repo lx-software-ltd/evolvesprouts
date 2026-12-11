@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.services.aws_proxy import AwsProxyError, invoke
 from app.services.mail_notices import plain_label, send_notice
+from app.services.mail_retry import mail_failure_is_retryable
 from app.utils.logging import get_logger, mask_email
 from app.utils.phone import format_phone_international
 from app.utils.retry import run_with_retry
@@ -255,6 +256,7 @@ def send_sales_form_recap_email(
                 _send,
                 logger=logger,
                 operation_name="ses.send_email.sales_form_recap",
+                should_retry=mail_failure_is_retryable,
             )
         else:
             _send()

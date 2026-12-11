@@ -23,9 +23,7 @@ from app.db.models.enums import (
 from app.db.models.payment_allocation import DocumentCounter, PaymentAllocation
 from app.services.asset_invoice_tagging import ensure_customer_invoice_asset
 from app.services.aws_clients import get_s3_client
-from app.services.customer_invoice_pdf import (
-    render_invoice_pdf,
-)
+from app.services.customer_invoice_pdf import render_invoice_pdf
 from app.services.customer_receipt_pdf import render_receipt_pdf
 from app.services.email import send_mime_email_with_optional_attachments
 from app.templates.booking_confirmation_render import substitute_shell_placeholders
@@ -413,27 +411,28 @@ def send_invoice_email(
     invoice_id: UUID,
     to_addresses: list[str],
     catalogue_id: str = "es.billing.issued-invoice",
-) -> None:
+) -> bool:
+    """Send the issued PDF. False when it was skipped or SES refused it."""
     inv = session.get(CustomerInvoice, invoice_id)
     if inv is None:
         logger.info(
             "invoice_email_skipped",
             extra={"reason": "invoice_not_found", "invoice_id": str(invoice_id)},
         )
-        return
+        return False
     if not (inv.issued_pdf_s3_key or "").strip():
         logger.info(
             "invoice_email_skipped",
             extra={"reason": "missing_issued_pdf", "invoice_id": str(invoice_id)},
         )
-        return
+        return False
     bucket = os.getenv("ASSETS_BUCKET_NAME", "").strip()
     if not bucket:
         logger.warning(
             "invoice_email_skipped",
             extra={"reason": "assets_bucket_missing", "invoice_id": str(invoice_id)},
         )
-        return
+        return False
     obj = get_s3_client().get_object(Bucket=bucket, Key=inv.issued_pdf_s3_key)
     pdf_bytes = obj["Body"].read()
     src = _confirmation_from_address()
@@ -442,7 +441,7 @@ def send_invoice_email(
             "invoice_email_skipped",
             extra={"reason": "from_address_missing", "invoice_id": str(invoice_id)},
         )
-        return
+        return False
     locale = DEFAULT_INVOICE_EMAIL_LOCALE
     num = (inv.invoice_number or str(inv.id)).strip()
     shell = merge_transactional_shell_template_data(locale=locale, template_data={})
@@ -470,9 +469,10 @@ def send_invoice_email(
         attachments=[(f"invoice-{num}.pdf", "application/pdf", pdf_bytes)],
     )
     if not sent:
-        return
+        return False
     inv.email_sent_at = datetime.now(UTC)
     session.flush()
+    return True
 
 
 def payment_unapplied_amount(session: Session, payment_id: UUID) -> Decimal:

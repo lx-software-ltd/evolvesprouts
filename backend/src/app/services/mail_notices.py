@@ -4,12 +4,9 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
+from app.mail_kit_load import ensure_mail_kit
 
-_APP_DIR = str(Path(__file__).resolve().parents[1])
-if _APP_DIR not in sys.path:
-    sys.path.insert(0, _APP_DIR)
+ensure_mail_kit()
 
 from mail_kit.model import (
     Delivery,
@@ -23,7 +20,8 @@ from mail_kit.model import (
 )
 from mail_kit.subjects import internal_subject
 
-from app.services.mail_outbound import deliver
+from app.services.mail_outbound import deliver, mail_environment
+from app.services.mail_retry import MailDeliveryError
 
 _PRODUCT = "Evolve Sprouts"
 _NOTICES = "Evolve Sprouts Notices"
@@ -75,8 +73,8 @@ def send_notice(
             from_address=source,
             from_name=_NOTICES,
             to=tuple(to),
-            environment="staging",
+            environment=mail_environment(),
         ),
     )
     if not result.ok:
-        raise RuntimeError(result.error or result.skipped or "mail not sent")
+        raise MailDeliveryError(result.error or result.skipped or "mail not sent")

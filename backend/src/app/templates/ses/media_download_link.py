@@ -305,6 +305,7 @@ def dispatch_media_download_email(
             body_text=plain,
             body_html=substitute_shell_placeholders(html_doc, shell),
             catalogue_id="es.guide.ready",
+            reraise_retryable=True,
         )
         if not accepted:
             raise RuntimeError("media download mail was not accepted")

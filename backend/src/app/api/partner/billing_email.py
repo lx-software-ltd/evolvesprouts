@@ -49,7 +49,15 @@ def email_issued_invoice(
             raise NotFoundError("CustomerInvoice", str(invoice_id))
         _require_sendable(invoice)
         _require_allowed_recipients(session, invoice, addresses)
-        send_invoice_email(session, invoice_id=invoice_id, to_addresses=addresses)
+        sent = send_invoice_email(
+            session, invoice_id=invoice_id, to_addresses=addresses
+        )
+    if not sent:
+        raise ValidationError(
+            "Invoice email was not sent",
+            field="toEmail",
+            status_code=502,
+        )
     return json_response(200, {"sent": True}, event=event)
 
 

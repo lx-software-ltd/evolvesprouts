@@ -12,4 +12,4 @@ backend/src/app/services/lead_close_suggestion.py 504
 backend/src/app/services/openrouter_expense_parser.py 1089
 backend/src/app/services/poll_responses_store.py 705
 backend/src/app/services/sales_daily_plan_context.py 507
-backend/src/app/templates/booking_confirmation_render.py 1360
+backend/src/app/templates/booking_confirmation_render.py 1356

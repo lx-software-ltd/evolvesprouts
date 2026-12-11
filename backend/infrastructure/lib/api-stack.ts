@@ -2799,6 +2799,9 @@ export class ApiStack extends cdk.Stack {
         environment: {
           SES_FROM_ADDRESS: authEmailFromAddress.valueAsString,
           LOGIN_LINK_BASE_URL: loginLinkBaseUrl.valueAsString,
+          // is_production() treats a missing stage as staging and then drops
+          // this customer mail. The stage has to travel with the function.
+          DEPLOYMENT_STAGE: deploymentStage,
         },
       }
     );
