@@ -37,6 +37,7 @@ def wrap_transactional_html(*, header_title: str, inner_html: str) -> str:
 </table>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
 <tr><td style="padding:24px 28px;background:#C84A16;color:#ffffff;text-align:center;">
+<p style="margin:0 0 8px;font-size:13px;line-height:1.4;font-weight:600;">Evolve Sprouts</p>
 <h1 style="margin:0;font-size:22px;line-height:1.3;font-weight:700;">{title_esc}</h1>
 </td></tr>
 <tr><td style="padding:28px;color:#333333;font-size:15px;line-height:1.6;">

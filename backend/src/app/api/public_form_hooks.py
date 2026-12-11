@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
-from app.services.email import (
-    send_templated_email,
-)
+from app.services.email import send_mime_email_with_optional_attachments
+from app.services.marketing_subscribe import subscribe_to_marketing
 from app.services.public_form_internal_notifications import (
     build_contact_us_recap_lines,
-    send_sales_form_recap_email,
     send_contact_inquiry_support_email,
+    send_sales_form_recap_email,
 )
-from app.services.marketing_subscribe import subscribe_to_marketing
+from app.templates.booking_confirmation_render import substitute_shell_placeholders
 from app.templates.constants import build_faq_url
+from app.templates.ses.contact_confirmation import render_contact_confirmation
 from app.templates.transactional_shell_data import (
     merge_transactional_shell_template_data,
     resolve_whatsapp_url_for_template,
@@ -117,28 +118,23 @@ def send_contact_confirmation_email(
         )
         return
     loc = normalize_body_locale(locale)
-    template = f"evolvesprouts-contact-confirmation-{loc}"
     faq = build_faq_url(locale=loc)
-    data = merge_transactional_shell_template_data(
+    whatsapp = resolve_whatsapp_url_for_template()
+    subject, html_doc, plain = render_contact_confirmation(
         locale=loc,
-        template_data={
-            "first_name": first_name.strip(),
-            "whatsapp_url": resolve_whatsapp_url_for_template(),
-            "faq_url": faq,
-        },
+        first_name=first_name.strip(),
+        faq_url=faq,
+        whatsapp_url=whatsapp,
     )
-    try:
-        send_templated_email(
-            source=from_addr,
-            to_addresses=[to_email.strip().lower()],
-            template_name=template,
-            template_data=data,
-        )
-    except Exception:
-        logger.exception(
-            "Contact confirmation email failed",
-            extra={"lead_email": mask_email(to_email), "template": template},
-        )
+    shell = merge_transactional_shell_template_data(locale=loc, template_data={})
+    send_mime_email_with_optional_attachments(
+        source=from_addr,
+        to_addresses=[to_email.strip().lower()],
+        subject=subject,
+        body_text=plain,
+        body_html=substitute_shell_placeholders(html_doc, shell),
+        catalogue_id="es.contact.received",
+    )
 
 
 def mailchimp_tag_for_contact_signup_intent(signup_intent: str | None) -> str:

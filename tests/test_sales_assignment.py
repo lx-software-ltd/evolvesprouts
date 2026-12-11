@@ -86,7 +86,7 @@ def test_record_new_lead_assignment_event_writes_assigned() -> None:
 
 def test_maybe_notify_assignee_skips_when_flag_off(monkeypatch: Any) -> None:
     send = MagicMock()
-    monkeypatch.setattr(sa, "send_email", send)
+    monkeypatch.setattr(sa, "send_notice", send)
     sa.maybe_notify_assignee(
         _SessionWithGet(_FakeSettings(notify_assignee_on_assignment=False)),
         assigned_to="user-1",
@@ -98,7 +98,7 @@ def test_maybe_notify_assignee_skips_when_flag_off(monkeypatch: Any) -> None:
 
 def test_maybe_notify_assignee_skips_unassign(monkeypatch: Any) -> None:
     send = MagicMock()
-    monkeypatch.setattr(sa, "send_email", send)
+    monkeypatch.setattr(sa, "send_notice", send)
     sa.maybe_notify_assignee(
         _SessionWithGet(_FakeSettings()),
         assigned_to=None,
@@ -110,7 +110,7 @@ def test_maybe_notify_assignee_skips_unassign(monkeypatch: Any) -> None:
 
 def test_maybe_notify_assignee_skips_unchanged(monkeypatch: Any) -> None:
     send = MagicMock()
-    monkeypatch.setattr(sa, "send_email", send)
+    monkeypatch.setattr(sa, "send_notice", send)
     sa.maybe_notify_assignee(
         _SessionWithGet(_FakeSettings()),
         assigned_to="user-1",
@@ -122,7 +122,7 @@ def test_maybe_notify_assignee_skips_unchanged(monkeypatch: Any) -> None:
 
 def test_maybe_notify_assignee_sends_on_first_assign(monkeypatch: Any) -> None:
     send = MagicMock()
-    monkeypatch.setattr(sa, "send_email", send)
+    monkeypatch.setattr(sa, "send_notice", send)
     monkeypatch.setattr(
         sa,
         "cognito_emails_for_subs",
@@ -144,14 +144,16 @@ def test_maybe_notify_assignee_sends_on_first_assign(monkeypatch: Any) -> None:
 
     send.assert_called_once()
     kwargs = send.call_args.kwargs
-    assert kwargs["to_addresses"] == ["a@example.com"]
-    assert "lead-1" in kwargs["body_text"]
-    assert "Ada Lovelace" in kwargs["body_text"]
+    assert kwargs["to"] == ["a@example.com"]
+    assert kwargs["catalogue_id"] == "es.sales.lead-assigned"
+    facts = dict(kwargs["facts"])
+    assert facts["Lead ID"] == "lead-1"
+    assert facts["Contact"] == "Ada Lovelace"
 
 
 def test_maybe_notify_assignee_sends_on_reassignment(monkeypatch: Any) -> None:
     send = MagicMock()
-    monkeypatch.setattr(sa, "send_email", send)
+    monkeypatch.setattr(sa, "send_notice", send)
     monkeypatch.setattr(
         sa,
         "cognito_emails_for_subs",
@@ -168,12 +170,12 @@ def test_maybe_notify_assignee_sends_on_reassignment(monkeypatch: Any) -> None:
     )
 
     send.assert_called_once()
-    assert send.call_args.kwargs["to_addresses"] == ["b@example.com"]
+    assert send.call_args.kwargs["to"] == ["b@example.com"]
 
 
 def test_maybe_notify_assignee_skips_when_no_email(monkeypatch: Any) -> None:
     send = MagicMock()
-    monkeypatch.setattr(sa, "send_email", send)
+    monkeypatch.setattr(sa, "send_notice", send)
     monkeypatch.setattr(sa, "cognito_emails_for_subs", lambda *_a, **_k: {})
     monkeypatch.setenv("SES_SENDER_EMAIL", "from@example.com")
     monkeypatch.setenv("COGNITO_USER_POOL_ID", "pool-1")

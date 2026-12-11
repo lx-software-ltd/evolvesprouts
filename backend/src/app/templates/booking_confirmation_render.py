@@ -465,6 +465,13 @@ def format_booking_datetime_display_multi(
     return "<br/>".join(esc), "\n".join(plain_lines)
 
 
+def _right_span(text: str, extra_style: str = "") -> str:
+    return (
+        f'<span style="display:block;text-align:right;{extra_style}">'
+        f"{html.escape(text)}</span>"
+    )
+
+
 def format_booking_location_html_cell(
     *,
     loc: str,
@@ -477,30 +484,10 @@ def format_booking_location_html_cell(
     addr = (location_address or "").strip()
     if not name and not addr:
         return ""
-
-    blocks: list[str] = []
-    if name and addr:
-        if name.lower() == addr.lower():
-            blocks.append(
-                f'<span style="display:block;text-align:right;">{html.escape(name)}</span>'
-            )
-        else:
-            blocks.append(
-                f'<span style="display:block;text-align:right;">{html.escape(name)}</span>'
-            )
-            blocks.append(
-                '<span style="display:block;text-align:right;margin-top:4px;">'
-                f"{html.escape(addr)}</span>"
-            )
-    elif name:
-        blocks.append(
-            f'<span style="display:block;text-align:right;">{html.escape(name)}</span>'
-        )
+    if name and addr and name.lower() != addr.lower():
+        blocks = [_right_span(name), _right_span(addr, "margin-top:4px;")]
     else:
-        blocks.append(
-            f'<span style="display:block;text-align:right;">{html.escape(addr)}</span>'
-        )
-
+        blocks = [_right_span(name or addr)]
     body = "".join(blocks)
     safe_url = _normalize_http_location_url(location_url)
     if not safe_url:
@@ -523,17 +510,11 @@ def format_booking_location_plain_block(
     name = (location_name or "").strip()
     addr = (location_address or "").strip()
     lines: list[str] = []
-    if name and addr:
-        if name.lower() == addr.lower():
-            lines.append(name)
-        else:
-            lines.append(name)
-            lines.append(addr)
-    elif name:
+    if name:
         lines.append(name)
-    elif addr:
+    if addr and addr.lower() != name.lower():
         lines.append(addr)
-    else:
+    if not lines:
         return ""
     safe_url = _normalize_http_location_url(location_url)
     label = DIRECTIONS_LINK_LABEL.get(loc, DIRECTIONS_LINK_LABEL["en"])
@@ -714,13 +695,13 @@ def format_consultation_details_plain(
 
 def _questions_line_html(loc: str, esc_wa: str, esc_faq: str) -> str:
     return (
-        f'<p style="margin:0;">{html.escape(QUESTIONS_LINE_HTML_PREFIX[loc])}'
+        f'<p style="margin:0;">{QUESTIONS_LINE_HTML_PREFIX[loc]}'
         f'<a href="{esc_wa}" style="{_CTA_LINK}">'
-        f"{html.escape(WHATSAPP_LINK_LABEL[loc])}</a>"
-        f"{html.escape(QUESTIONS_LINE_HTML_MIDDLE[loc])}"
+        f"{WHATSAPP_LINK_LABEL[loc]}</a>"
+        f"{QUESTIONS_LINE_HTML_MIDDLE[loc]}"
         f'<a href="{esc_faq}" style="{_CTA_LINK}">'
-        f"{html.escape(FAQ_LINK_LABEL[loc])}</a>"
-        f"{html.escape(QUESTIONS_LINE_HTML_SUFFIX[loc])}</p>"
+        f"{FAQ_LINK_LABEL[loc]}</a>"
+        f"{QUESTIONS_LINE_HTML_SUFFIX[loc]}</p>"
     )
 
 
@@ -1022,19 +1003,17 @@ def booking_confirmation_template_merge_data(
 
 
 def _html_table_row_bordered(label: str, value_html: str) -> str:
-    esc_label = html.escape(label)
     return (
         f'<tr><td style="padding:8px 0;border-bottom:1px solid #eeeeee;">'
-        f"<strong>{esc_label}</strong></td>"
+        f"<strong>{label}</strong></td>"
         f'<td style="padding:8px 0;border-bottom:1px solid #eeeeee;text-align:right;">'
         f"{value_html}</td></tr>"
     )
 
 
 def _html_table_row_final(label: str, value_html: str) -> str:
-    esc_label = html.escape(label)
     return (
-        f'<tr><td style="padding:8px 0;"><strong>{esc_label}</strong></td>'
+        f'<tr><td style="padding:8px 0;"><strong>{label}</strong></td>'
         f'<td style="padding:8px 0;text-align:right;">{value_html}</td></tr>'
     )
 
@@ -1182,20 +1161,28 @@ def render_booking_confirmation_email(
         )
 
     fps_block = ""
-    if not is_free and include_fps_qr_image:
+    show_fps_instructions = (
+        not is_free
+        and (payment_method_code or "").strip().lower() == "fps_qr"
+        and is_pending_payment
+    )
+    if show_fps_instructions:
         fps_block = (
             f'<p style="margin:0 0 8px;">{html.escape(FPS_QR_INTRO[loc])}</p>'
             f'<p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#555555;">'
             f"{html.escape(FPS_PAYMENT_DISCLAIMER[loc])}"
             "</p>"
-            '<p style="margin:0 0 16px;text-align:center;">'
-            '<img src="cid:fps_qr" width="128" height="128" alt="FPS QR code" '
-            'style="display:inline-block;border:0;outline:none;"/>'
-            "</p>"
         )
+        if include_fps_qr_image:
+            fps_block += (
+                '<p style="margin:0 0 16px;text-align:center;">'
+                '<img src="cid:fps_qr" width="128" height="128" alt="FPS QR code" '
+                'style="display:inline-block;border:0;outline:none;"/>'
+                "</p>"
+            )
 
-    closing_note = html.escape(CLOSING_NOTE[loc])
-    questions_html = _questions_line_html(loc, esc_wa, esc_faq) if esc_faq else ""
+    closing_note = CLOSING_NOTE[loc]
+    questions_html = _questions_line_html(loc, esc_wa, esc_faq)
     inner_html = (
         f"{greeting}{THANK_YOU_HTML[loc]}"
         f"{table_html}{pending_block}{fps_block}"
@@ -1231,6 +1218,7 @@ def render_booking_confirmation_email(
         whatsapp_url=whatsapp_url.strip(),
         faq_url=faq_url.strip() if faq_url else "",
         include_fps_qr_image=include_fps_qr_image,
+        show_fps_instructions=show_fps_instructions,
         consultation_writing_focus_label=consultation_writing_focus_label,
         consultation_level_label=consultation_level_label,
         attach_calendar_invite_ics=attach_calendar_invite_ics,
@@ -1239,7 +1227,7 @@ def render_booking_confirmation_email(
         is_free=is_free,
         free_total_label=free_label,
     )
-    plain_text = "\n".join(text_lines)
+    plain_text = "".join(text_lines)
 
     return subject, full_html_template, plain_text
 
@@ -1280,6 +1268,7 @@ def _build_plain_text(
     whatsapp_url: str,
     faq_url: str,
     include_fps_qr_image: bool,
+    show_fps_instructions: bool,
     consultation_writing_focus_label: str | None,
     consultation_level_label: str | None,
     attach_calendar_invite_ics: bool,
@@ -1291,9 +1280,9 @@ def _build_plain_text(
     label_sep = ": " if loc == "en" else "："
     lines: list[str] = []
     if loc == "en":
-        lines.append(f"Hi {full_name},\n")
+        lines.append(f"Hi {full_name},\n\n")
     else:
-        lines.append(f"您好 {full_name}，\n")
+        lines.append(f"您好 {full_name}，\n\n")
     lines.append(THANK_YOU_PLAIN[loc])
     service_plain_left = service_type_label or labels["service"]
     lines.append(f"{service_plain_left}{label_sep}{service_title_label}\n")
@@ -1324,7 +1313,10 @@ def _build_plain_text(
         locale=loc,
     )
     if schedule_plain:
-        lines.append(f"{labels['datetime']}{label_sep}\n{schedule_plain}\n")
+        if "\n" in schedule_plain:
+            lines.append(f"{labels['datetime']}{label_sep}\n{schedule_plain}\n")
+        else:
+            lines.append(f"{labels['datetime']}{label_sep}{schedule_plain}\n")
         iso_set = bool((primary_session_iso or "").strip())
         if attach_calendar_invite_ics:
             lines.append(f"{BOOKING_ICS_ATTACHED_NOTE[loc]}\n\n")
@@ -1338,7 +1330,10 @@ def _build_plain_text(
         location_url=location_url,
     )
     if loc_plain_block:
-        lines.append(f"{labels['location']}{label_sep}\n{loc_plain_block}\n")
+        if "\n" in loc_plain_block:
+            lines.append(f"{labels['location']}{label_sep}\n{loc_plain_block}\n")
+        else:
+            lines.append(f"{labels['location']}{label_sep}{loc_plain_block}\n")
 
     if not is_free:
         lines.append(f"{labels['payment']}{label_sep}{payment_method_display}\n")
@@ -1346,15 +1341,16 @@ def _build_plain_text(
     lines.append(f"{labels['total']}{label_sep}{total_plain}\n\n")
     if not is_free and is_pending_payment:
         lines.append(f"{PENDING_PAYMENT_NOTE[loc]}\n\n")
-    if not is_free and include_fps_qr_image:
+    if show_fps_instructions:
         lines.append(f"{FPS_QR_INTRO[loc]}\n")
         lines.append(f"{FPS_PAYMENT_DISCLAIMER[loc]}\n")
-        lines.append("[FPS QR code image is attached as fps-qr.png]\n\n")
+        if include_fps_qr_image:
+            lines.append("[FPS QR code image is attached as fps-qr.png]\n\n")
+        else:
+            lines.append("\n")
     lines.append(f"{CLOSING_NOTE[loc]}\n\n")
-    if faq_url:
-        lines.append(
-            _questions_line_plain(loc, whatsapp_url=whatsapp_url, faq_url=faq_url)
-            + "\n\n"
-        )
+    lines.append(
+        _questions_line_plain(loc, whatsapp_url=whatsapp_url, faq_url=faq_url) + "\n\n"
+    )
     lines.append(SIGN_OFF_PLAIN[loc])
     return lines

@@ -9,14 +9,16 @@ implying that recaps are an "admin product" concept.
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from decimal import Decimal
 from functools import lru_cache
-from typing import Any, Mapping
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.services.aws_proxy import AwsProxyError, invoke
-from app.services.email import send_email
+from app.services.mail_notices import plain_label, send_notice
+from app.services.mail_retry import mail_failure_is_retryable
 from app.utils.logging import get_logger, mask_email
 from app.utils.phone import format_phone_international
 from app.utils.retry import run_with_retry
@@ -124,28 +126,29 @@ def send_contact_inquiry_support_email(*, payload: Mapping[str, Any]) -> None:
     )
     marketing = payload.get("marketing_opt_in")
     locale = str(payload.get("locale") or "").strip() or "(not set)"
-    subject = f"[Evolve Sprouts] Contact inquiry: {first_name or email or 'unknown'}"
-    body_lines = [
-        "A new contact-us inquiry was submitted via the public website.",
-        "",
-        f"First name: {first_name}",
-        f"Email: {email}",
-        f"Phone: {phone or '(not provided)'}",
-        f"Signup intent: {signup_intent}",
-        f"Marketing opt-in: {marketing}",
-        f"Locale: {locale}",
-        "",
-        "Message:",
-        message,
-    ]
+    who = plain_label(first_name, "")
+    happened = f"inquiry from {who}" if who else "inquiry from a visitor"
     try:
-        send_email(
+        send_notice(
+            catalogue_id="es.contact.inquiry",
+            area="Contact",
+            happened=happened,
             source=source,
-            to_addresses=[support],
-            subject=subject,
-            body_text="\n".join(body_lines),
+            to=[support],
+            paragraphs=(
+                "A new contact-us inquiry was submitted via the public website.",
+            ),
+            facts=(
+                ("First name", first_name or "(not set)"),
+                ("Email", email or "(not set)"),
+                ("Phone", phone or "(not provided)"),
+                ("Signup intent", signup_intent),
+                ("Marketing opt-in", str(marketing)),
+                ("Locale", locale),
+            ),
+            quote=message,
         )
-    except Exception:
+    except (OSError, RuntimeError, TypeError, ValueError):
         logger.exception(
             "Contact inquiry support email failed",
             extra={"lead_email": mask_email(email)},
@@ -187,7 +190,7 @@ def _format_submitted_at_for_recap_display(raw: str) -> str:
     except ValueError:
         return text
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     tz = _sales_recap_display_timezone()
     local = dt.astimezone(tz)
     abbrev = local.tzname()
@@ -231,34 +234,39 @@ def send_sales_form_recap_email(
             extra={"form": form_title},
         )
         return
-    subject = f"[Public WWW] {form_title} — recap"
-    body_text = "\n".join(body_lines).strip() + "\n"
+    title = plain_label(form_title, "a form")
+    happened = f"{title} submitted"
+    paragraphs = ("\n".join(body_lines).strip(),)
+    job_id = title[:80]
+
+    def _send() -> None:
+        send_notice(
+            catalogue_id="es.website.recap",
+            area="Website",
+            happened=happened,
+            source=source,
+            to=recipients,
+            paragraphs=paragraphs,
+            job_id=job_id,
+        )
 
     def _dispatch_send() -> None:
         if retry_transient_failures:
             run_with_retry(
-                send_email,
-                source=source,
-                to_addresses=recipients,
-                subject=subject,
-                body_text=body_text,
+                _send,
                 logger=logger,
                 operation_name="ses.send_email.sales_form_recap",
+                should_retry=mail_failure_is_retryable,
             )
         else:
-            send_email(
-                source=source,
-                to_addresses=recipients,
-                subject=subject,
-                body_text=body_text,
-            )
+            _send()
 
     if required:
         _dispatch_send()
         return
     try:
         _dispatch_send()
-    except Exception:
+    except (OSError, RuntimeError, TypeError, ValueError):
         logger.exception(
             "Sales form recap email failed",
             extra={"form": form_title, "recipient_count": len(recipients)},
@@ -328,8 +336,8 @@ def build_reservation_recap_lines(*, payload: Mapping[str, Any]) -> list[str]:
     pm_raw = str(payload.get("payment_method") or "").strip().lower()
     total_raw = payload.get("total_amount")
     try:
-        total_is_zero = Decimal(str(total_raw or 0)) == Decimal("0")
-    except Exception:
+        total_is_zero = Decimal(str(total_raw or 0)) == Decimal(0)
+    except (ArithmeticError, ValueError):
         total_is_zero = False
     is_free_recap = pm_raw == "free" or total_is_zero
     payment_recap = "Free" if is_free_recap else str(payload.get("payment_method", ""))

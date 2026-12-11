@@ -12,7 +12,7 @@ from app.db.models.enums import LeadEventType
 from app.db.models.sales_lead import SalesLead
 from app.db.models.sales_settings import SalesSettings
 from app.db.repositories.sales_lead import SalesLeadRepository
-from app.services.email import send_email
+from app.services.mail_notices import send_notice
 from app.utils.logging import get_logger, mask_email
 
 logger = get_logger(__name__)
@@ -31,7 +31,7 @@ def read_sales_settings_values(session: Session) -> tuple[str | None, bool]:
         return None, False
     try:
         row = getter(SalesSettings, 1)
-    except Exception:
+    except Exception:  # noqa: BLE001 — a settings lookup must not block assignment
         return None, False
     if row is None:
         return None, False
@@ -132,26 +132,25 @@ def maybe_notify_assignee(
     contact_name = " ".join(
         part for part in (contact_first_name or "", contact_last_name or "") if part
     ).strip()
-    body_lines = [
-        "A sales lead was assigned to you.",
-        "",
-        f"Lead ID: {lead_id}",
-    ]
+    facts: list[tuple[str, str]] = [("Lead ID", lead_id)]
     if contact_name:
-        body_lines.append(f"Contact: {contact_name}")
+        facts.append(("Contact", contact_name))
     if contact_email:
-        body_lines.append(f"Email: {contact_email}")
+        facts.append(("Email", contact_email))
     if lead_type:
-        body_lines.append(f"Lead type: {lead_type}")
-    body_text = "\n".join(body_lines) + "\n"
+        facts.append(("Lead type", lead_type))
     try:
-        send_email(
+        send_notice(
+            catalogue_id="es.sales.lead-assigned",
+            area="Sales",
+            happened="a lead was assigned to you",
             source=source,
-            to_addresses=[recipient],
-            subject="[Sales] A lead was assigned to you",
-            body_text=body_text,
+            to=[recipient],
+            paragraphs=("A sales lead was assigned to you.",),
+            facts=tuple(facts),
+            job_id=lead_id,
         )
-    except Exception:
+    except (OSError, RuntimeError, TypeError, ValueError):
         logger.exception(
             "Assignee notification email failed",
             extra={"lead_id": lead_id, "to": mask_email(recipient)},

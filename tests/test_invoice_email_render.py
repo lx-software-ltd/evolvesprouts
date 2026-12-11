@@ -38,7 +38,7 @@ def test_format_invoice_email_date_en_and_zh() -> None:
 
 def test_render_invoice_email_en_includes_branded_shell_and_summary() -> None:
     subject, html_doc, plain = _render()
-    assert subject == "Invoice INV-2026-0001 — Evolve Sprouts"
+    assert subject == "Invoice INV-2026-0001"
     assert "YOUR INVOICE IS READY!" in html_doc
     assert "Hi Ada Lovelace," in html_doc
     assert "HK$1,500.00" in html_doc
@@ -62,8 +62,8 @@ def test_render_invoice_email_falls_back_when_name_missing() -> None:
 
 def test_render_invoice_email_zero_total_note() -> None:
     _subject, html_doc, plain = _render(
-        total=Decimal("0"),
-        balance_due=Decimal("0"),
+        total=Decimal(0),
+        balance_due=Decimal(0),
     )
     assert "Nothing to pay, thank you!" in html_doc
     assert "Nothing to pay, thank you!" in plain
@@ -71,7 +71,7 @@ def test_render_invoice_email_zero_total_note() -> None:
 
 
 def test_render_invoice_email_paid_note() -> None:
-    _subject, html_doc, plain = _render(is_paid=True, balance_due=Decimal("0"))
+    _subject, html_doc, plain = _render(is_paid=True, balance_due=Decimal(0))
     assert "This invoice is marked as paid." in html_doc
     assert "This invoice is marked as paid." in plain
 
@@ -107,8 +107,8 @@ def test_invoice_email_template_merge_data_flags() -> None:
         invoice_number="INV-1",
         invoice_date=date(2026, 1, 2),
         due_date=None,
-        total=Decimal("0"),
-        balance_due=Decimal("0"),
+        total=Decimal(0),
+        balance_due=Decimal(0),
         currency="HKD",
         is_paid=True,
         whatsapp_url="https://wa.me/1",

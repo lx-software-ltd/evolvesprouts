@@ -8,11 +8,11 @@ from typing import Final
 BOOKING_CONFIRMATION_LOCALES: Final[tuple[str, ...]] = ("en", "zh-CN", "zh-HK")
 
 SUBJECT_PREFIX: dict[str, str] = {
-    "en": "Booking confirmed — ",
-    "zh-CN": "预约确认 — ",
-    "zh-HK": "預約確認 — ",
+    "en": "Booking confirmed: ",
+    "zh-CN": "预约确认: ",
+    "zh-HK": "預約確認: ",
 }
-SUBJECT_SUFFIX: Final[str] = " — Evolve Sprouts"
+SUBJECT_SUFFIX: Final[str] = ""
 
 HEADER_TITLE: dict[str, str] = {
     "en": "WE RESERVED YOUR SEAT!",

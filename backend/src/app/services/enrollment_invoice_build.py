@@ -81,6 +81,7 @@ class BillingFollowup:
     email_to: str | None = None
     warning: str | None = None
     duplicate: bool = False
+    mail_id: str = "es.billing.issued-invoice"
 
 
 def enrollment_auto_invoice_enabled() -> bool:

@@ -4,7 +4,6 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-
 from app.services import public_form_internal_notifications as n
 
 
@@ -55,7 +54,7 @@ def test_send_contact_inquiry_support_email_skips_without_config(
     monkeypatch.delenv("SUPPORT_EMAIL", raising=False)
     monkeypatch.delenv("SES_SENDER_EMAIL", raising=False)
     mock_send = MagicMock()
-    monkeypatch.setattr(n, "send_email", mock_send)
+    monkeypatch.setattr(n, "send_notice", mock_send)
     n.send_contact_inquiry_support_email(
         payload={"first_name": "x", "email_address": "u@example.com", "message": "hi"}
     )
@@ -70,7 +69,7 @@ def test_send_contact_inquiry_support_email_sends(monkeypatch: Any) -> None:
     def _fake_send(**kwargs: Any) -> None:
         captured.update(kwargs)
 
-    monkeypatch.setattr(n, "send_email", _fake_send)
+    monkeypatch.setattr(n, "send_notice", _fake_send)
     n.send_contact_inquiry_support_email(
         payload={
             "first_name": "Pat",
@@ -82,9 +81,10 @@ def test_send_contact_inquiry_support_email_sends(monkeypatch: Any) -> None:
             "locale": "en",
         }
     )
-    assert captured["to_addresses"] == ["support@example.com"]
-    assert "Contact inquiry" in captured["subject"]
-    assert "Hello" in captured["body_text"]
+    assert captured["to"] == ["support@example.com"]
+    assert captured["catalogue_id"] == "es.contact.inquiry"
+    assert captured["happened"] == "inquiry from Pat"
+    assert captured["quote"] == "Hello"
 
 
 def test_send_sales_form_recap_required_raises_without_sender(monkeypatch: Any) -> None:
@@ -104,7 +104,7 @@ def test_send_sales_form_recap_required_raises_without_recipients(
     monkeypatch: Any,
 ) -> None:
     monkeypatch.setenv("SES_SENDER_EMAIL", "noreply@example.com")
-    monkeypatch.setattr(n, "list_sales_recap_recipient_emails", lambda: [])
+    monkeypatch.setattr(n, "list_sales_recap_recipient_emails", list)
     with pytest.raises(RuntimeError, match="No sales recap recipients"):
         n.send_sales_form_recap_email(
             form_title="X",
@@ -123,7 +123,7 @@ def test_send_sales_form_recap_optional_swallows_send_failure(monkeypatch: Any) 
         raise RuntimeError("ses down")
 
     log_mock = MagicMock()
-    monkeypatch.setattr(n, "send_email", _boom)
+    monkeypatch.setattr(n, "send_notice", _boom)
     monkeypatch.setattr(
         "app.services.public_form_internal_notifications.logger", log_mock
     )
@@ -147,7 +147,9 @@ def test_send_sales_form_recap_uses_run_with_retry_when_configured(
     def _fake_retry(op: Any, *args: Any, **kwargs: Any) -> None:
         retry_calls.append((op, args, kwargs))
         send_kwargs = {
-            k: v for k, v in kwargs.items() if k not in ("logger", "operation_name")
+            k: v
+            for k, v in kwargs.items()
+            if k not in ("logger", "operation_name", "should_retry")
         }
         op(*args, **send_kwargs)
 
@@ -157,7 +159,7 @@ def test_send_sales_form_recap_uses_run_with_retry_when_configured(
     def _capture_send(**kwargs: Any) -> None:
         sent.update(kwargs)
 
-    monkeypatch.setattr(n, "send_email", _capture_send)
+    monkeypatch.setattr(n, "send_notice", _capture_send)
     n.send_sales_form_recap_email(
         form_title="Media",
         body_lines=["a", "b"],
@@ -165,9 +167,59 @@ def test_send_sales_form_recap_uses_run_with_retry_when_configured(
         retry_transient_failures=True,
     )
     assert len(retry_calls) == 1
-    assert retry_calls[0][0] is n.send_email
-    assert sent["to_addresses"] == ["a@example.com"]
-    assert "Media" in sent["subject"]
+    assert retry_calls[0][0].__name__ == "_send"
+    assert sent["catalogue_id"] == "es.website.recap"
+    assert sent["to"] == ["a@example.com"]
+    assert sent["happened"] == "Media submitted"
+
+
+def test_sales_recap_retries_a_throttled_notice(monkeypatch: Any) -> None:
+    from app.services.mail_retry import MailDeliveryError
+
+    monkeypatch.setenv("SES_SENDER_EMAIL", "noreply@example.com")
+    monkeypatch.setattr(
+        n, "list_sales_recap_recipient_emails", lambda: ["a@example.com"]
+    )
+    calls = {"n": 0}
+
+    def _send(**_kwargs: Any) -> None:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise MailDeliveryError("Throttling")
+
+    monkeypatch.setattr(n, "send_notice", _send)
+    monkeypatch.setattr("app.utils.retry.time.sleep", lambda *_a, **_k: None)
+    n.send_sales_form_recap_email(
+        form_title="Media",
+        body_lines=["a"],
+        required=False,
+        retry_transient_failures=True,
+    )
+    assert calls["n"] == 3
+
+
+def test_sales_recap_does_not_retry_a_rejected_notice(monkeypatch: Any) -> None:
+    from app.services.mail_retry import MailDeliveryError
+
+    monkeypatch.setenv("SES_SENDER_EMAIL", "noreply@example.com")
+    monkeypatch.setattr(
+        n, "list_sales_recap_recipient_emails", lambda: ["a@example.com"]
+    )
+    calls = {"n": 0}
+
+    def _send(**_kwargs: Any) -> None:
+        calls["n"] += 1
+        raise MailDeliveryError("MessageRejected")
+
+    monkeypatch.setattr(n, "send_notice", _send)
+    monkeypatch.setattr("app.utils.retry.time.sleep", lambda *_a, **_k: None)
+    n.send_sales_form_recap_email(
+        form_title="Media",
+        body_lines=["a"],
+        required=False,
+        retry_transient_failures=True,
+    )
+    assert calls["n"] == 1
 
 
 def test_build_contact_us_recap_lines_includes_intent_summary() -> None:

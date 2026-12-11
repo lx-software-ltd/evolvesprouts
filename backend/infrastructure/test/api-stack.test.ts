@@ -1520,6 +1520,31 @@ function assertPartnerKeyNotify(template: Template): void {
   }
 }
 
+function assertCreateAuthChallengeHasDeploymentStage(template: Template): void {
+  const functions = template.findResources("AWS::Lambda::Function");
+  const matches = Object.values(functions).filter((resource) => {
+    return (
+      resource.Properties?.Handler ===
+      "lambda/auth/create_auth_challenge/handler.lambda_handler"
+    );
+  });
+  if (matches.length !== 1) {
+    throw new Error(
+      `expected one create-auth-challenge function, found ${matches.length}`,
+    );
+  }
+  const variables = (
+    matches[0].Properties as {
+      Environment?: { Variables?: Record<string, unknown> };
+    }
+  ).Environment?.Variables;
+  if (variables?.DEPLOYMENT_STAGE !== "production") {
+    throw new Error(
+      `create-auth-challenge DEPLOYMENT_STAGE is ${JSON.stringify(variables?.DEPLOYMENT_STAGE)}`,
+    );
+  }
+}
+
 function main(): void {
   assertCheckovSuppressionsAppend();
   assertProductionApiCustomDomain();
@@ -1559,6 +1584,7 @@ function main(): void {
   assertRetainedSecurityGroupsAndProxyTags(template);
   assertApiCustomDomainMapsAtRoot(template);
   assertPartnerKeyNotify(template);
+  assertCreateAuthChallengeHasDeploymentStage(template);
   assertApiStackInvariants(stack, template);
 
   console.log("api-stack API Gateway stage cache assertions passed.");

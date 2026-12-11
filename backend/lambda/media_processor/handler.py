@@ -29,10 +29,6 @@ from app.db.repositories.asset import AssetRepository
 from app.db.repositories.contact import ContactRepository
 from app.db.repositories.sales_lead import SalesLeadRepository
 from app.services.lead_funnel_automation import ensure_contact_lead
-from app.services.email import send_templated_email
-from app.templates.transactional_shell_data import (
-    merge_transactional_shell_template_data,
-)
 from app.services.mailchimp import (
     MailchimpApiError,
     trigger_customer_journey,
@@ -46,6 +42,7 @@ from app.services.public_form_internal_notifications import (
     build_media_lead_recap_lines,
     send_sales_form_recap_email,
 )
+from app.templates.ses.media_download_link import dispatch_media_download_email
 from app.events.sqs_batch import SqsBatchProcessor
 from app.events.sqs_sns import parse_sqs_sns_record
 from app.utils.logging import configure_logging, get_logger, mask_email
@@ -308,43 +305,13 @@ def _send_user_download_email(
     download_url: str | None,
     locale: str,
 ) -> None:
-    from_addr = os.getenv("CONFIRMATION_EMAIL_FROM_ADDRESS", "").strip()
-    if not from_addr:
-        logger.warning(
-            "Skipping user download email: CONFIRMATION_EMAIL_FROM_ADDRESS not set"
-        )
-        return
-    if not download_url:
-        logger.warning(
-            "Skipping user download email: download URL missing",
-            extra={"lead_email": mask_email(email)},
-        )
-        return
-    template = f"evolvesprouts-media-download-{locale}"
-    loc = _normalize_email_locale(locale)
-    data = merge_transactional_shell_template_data(
-        locale=loc,
-        template_data={
-            "first_name": first_name,
-            "media_name": media_name,
-            "download_url": download_url,
-        },
+    dispatch_media_download_email(
+        first_name=first_name,
+        email=email,
+        media_name=media_name,
+        download_url=download_url,
+        locale=_normalize_email_locale(locale),
     )
-    try:
-        run_with_retry(
-            send_templated_email,
-            source=from_addr,
-            to_addresses=[email],
-            template_name=template,
-            template_data=data,
-            logger=logger,
-            operation_name="ses.send_templated_email.media_download",
-        )
-    except Exception:
-        logger.exception(
-            "Failed to send media download email",
-            extra={"lead_email": mask_email(email), "template": template},
-        )
 
 
 def _mailchimp_merge_fields_with_download_url(

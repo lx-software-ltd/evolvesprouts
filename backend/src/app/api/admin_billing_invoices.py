@@ -297,5 +297,13 @@ def _email_invoice(
         raise ValidationError("toEmail is required", field="toEmail")
     to_addresses = _parse_to_email_list(to_raw)
     with session_with_audit(user_sub, request_id) as session:
-        send_invoice_email(session, invoice_id=invoice_id, to_addresses=to_addresses)
-        return json_response(200, {"sent": True}, event=event)
+        sent = send_invoice_email(
+            session, invoice_id=invoice_id, to_addresses=to_addresses
+        )
+    if not sent:
+        raise ValidationError(
+            "Invoice email was not sent",
+            field="toEmail",
+            status_code=502,
+        )
+    return json_response(200, {"sent": True}, event=event)

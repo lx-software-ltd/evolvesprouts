@@ -7,7 +7,6 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
-
 from app.services import customer_billing
 
 
@@ -79,8 +78,9 @@ def test_send_invoice_email_sends_branded_mime_with_pdf(
     monkeypatch.setenv("PUBLIC_WWW_BASE_URL", "https://example.com")
     monkeypatch.setenv("PUBLIC_WWW_BUSINESS_PHONE_NUMBER", "85212345678")
 
-    def _fake_send(**kwargs: object) -> None:
+    def _fake_send(**kwargs: object) -> bool:
         captured.update(kwargs)
+        return True
 
     monkeypatch.setattr(
         customer_billing, "send_mime_email_with_optional_attachments", _fake_send
@@ -92,7 +92,7 @@ def test_send_invoice_email_sends_branded_mime_with_pdf(
 
     assert captured["source"] == "hello@example.com"
     assert captured["to_addresses"] == ["billing@example.com"]
-    assert captured["subject"] == "Invoice INV-2026-0001 — Evolve Sprouts"
+    assert captured["subject"] == "Invoice INV-2026-0001"
     body_html = str(captured["body_html"])
     body_text = str(captured["body_text"])
     assert "YOUR INVOICE IS READY!" in body_html
