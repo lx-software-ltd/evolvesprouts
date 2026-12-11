@@ -234,26 +234,30 @@ def send_sales_form_recap_email(
         )
         return
     title = plain_label(form_title, "a form")
-    notice = {
-        "catalogue_id": "es.website.recap",
-        "area": "Website",
-        "happened": f"{title} submitted",
-        "source": source,
-        "to": recipients,
-        "paragraphs": ("\n".join(body_lines).strip(),),
-        "job_id": title[:80],
-    }
+    happened = f"{title} submitted"
+    paragraphs = ("\n".join(body_lines).strip(),)
+    job_id = title[:80]
+
+    def _send() -> None:
+        send_notice(
+            catalogue_id="es.website.recap",
+            area="Website",
+            happened=happened,
+            source=source,
+            to=recipients,
+            paragraphs=paragraphs,
+            job_id=job_id,
+        )
 
     def _dispatch_send() -> None:
         if retry_transient_failures:
             run_with_retry(
-                send_notice,
+                _send,
                 logger=logger,
                 operation_name="ses.send_email.sales_form_recap",
-                **notice,
             )
         else:
-            send_notice(**notice)
+            _send()
 
     if required:
         _dispatch_send()

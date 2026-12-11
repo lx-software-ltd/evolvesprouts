@@ -165,7 +165,8 @@ def test_send_sales_form_recap_uses_run_with_retry_when_configured(
         retry_transient_failures=True,
     )
     assert len(retry_calls) == 1
-    assert retry_calls[0][0] is n.send_notice
+    assert retry_calls[0][0].__name__ == "_send"
+    assert sent["catalogue_id"] == "es.website.recap"
     assert sent["to"] == ["a@example.com"]
     assert sent["happened"] == "Media submitted"
 

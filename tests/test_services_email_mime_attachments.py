@@ -88,7 +88,9 @@ def test_send_mime_email_with_optional_attachments_ics_only_no_png(
         body_html="<p>h</p>",
         catalogue_id="es.booking.confirmed",
         png_bytes=None,
-        attachments=[("x.ics", "text/calendar; charset=utf-8; method=PUBLISH", ics_body)],
+        attachments=[
+            ("x.ics", "text/calendar; charset=utf-8; method=PUBLISH", ics_body)
+        ],
     )
 
     raw = captured["raw"]

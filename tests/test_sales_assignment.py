@@ -30,13 +30,19 @@ class _SessionWithGet:
 def test_resolve_create_assignee_uses_explicit_value() -> None:
     session = _SessionWithGet(_FakeSettings())
     assert (
-        sa.resolve_create_assignee(session, assigned_to="user-explicit", assigned_to_provided=True) == "user-explicit"
+        sa.resolve_create_assignee(
+            session, assigned_to="user-explicit", assigned_to_provided=True
+        )
+        == "user-explicit"
     )
 
 
 def test_resolve_create_assignee_explicit_null_overrides_default() -> None:
     session = _SessionWithGet(_FakeSettings())
-    assert sa.resolve_create_assignee(session, assigned_to=None, assigned_to_provided=True) is None
+    assert (
+        sa.resolve_create_assignee(session, assigned_to=None, assigned_to_provided=True)
+        is None
+    )
 
 
 def test_resolve_create_assignee_applies_default_when_omitted() -> None:
@@ -50,20 +56,26 @@ def test_resolve_create_assignee_defaults_when_session_has_no_get() -> None:
 
 def test_record_new_lead_assignment_event_skips_missing_lead_id() -> None:
     repo = MagicMock()
-    sa.record_new_lead_assignment_event(repo, lead_id=None, assigned_to="user-1", actor_sub="admin-1")
+    sa.record_new_lead_assignment_event(
+        repo, lead_id=None, assigned_to="user-1", actor_sub="admin-1"
+    )
     repo.add_event.assert_not_called()
 
 
 def test_record_new_lead_assignment_event_skips_unassigned() -> None:
     repo = MagicMock()
-    sa.record_new_lead_assignment_event(repo, lead_id=uuid4(), assigned_to=None, actor_sub="admin-1")
+    sa.record_new_lead_assignment_event(
+        repo, lead_id=uuid4(), assigned_to=None, actor_sub="admin-1"
+    )
     repo.add_event.assert_not_called()
 
 
 def test_record_new_lead_assignment_event_writes_assigned() -> None:
     repo = MagicMock()
     lead_id = uuid4()
-    sa.record_new_lead_assignment_event(repo, lead_id=lead_id, assigned_to="user-1", actor_sub="admin-1")
+    sa.record_new_lead_assignment_event(
+        repo, lead_id=lead_id, assigned_to="user-1", actor_sub="admin-1"
+    )
     repo.add_event.assert_called_once_with(
         lead_id=lead_id,
         event_type=LeadEventType.ASSIGNED,
