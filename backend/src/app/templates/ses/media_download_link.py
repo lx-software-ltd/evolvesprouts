@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
+from botocore.exceptions import BotoCoreError, ClientError
+
+from app.services.email import send_mime_email_with_optional_attachments
+from app.templates.booking_confirmation_render import substitute_shell_placeholders
 from app.templates.ses.email_shell import wrap_transactional_html
+from app.templates.ses.fill import fill_placeholders
+from app.templates.transactional_shell_data import (
+    merge_transactional_shell_template_data,
+)
+from app.utils.logging import get_logger, mask_email
+from app.utils.retry import run_with_retry
+
+logger = get_logger(__name__)
 
 # Table + td padding/bgcolor: Outlook (Word engine) often drops padding/background on <a>/<div>.
 _CTA_BTN_OPEN = (
@@ -53,7 +66,7 @@ def get_ses_template_definitions() -> list[dict[str, Any]]:
 _LOCALE_ROWS: list[tuple[str, str, str, str, str]] = [
     (
         "en",
-        "Your free guide is ready — Evolve Sprouts",
+        "Your free guide is ready",
         "YOUR FREE GUIDE IS HERE!",
         (
             '<p style="margin:0 0 12px;">Hi {{first_name}},</p>'
@@ -114,7 +127,7 @@ _LOCALE_ROWS: list[tuple[str, str, str, str, str]] = [
     ),
     (
         "zh-CN",
-        "您的免费资料已准备好 — Evolve Sprouts",
+        "您的免费资料已准备好",
         "您的免费指南就在这里！",
         (
             '<p style="margin:0 0 12px;">您好 {{first_name}}，</p>'
@@ -169,7 +182,7 @@ _LOCALE_ROWS: list[tuple[str, str, str, str, str]] = [
     ),
     (
         "zh-HK",
-        "您的免費資料已準備好 — Evolve Sprouts",
+        "您的免費資料已準備好",
         "您的免費指南就在這裡！",
         (
             '<p style="margin:0 0 12px;">您好 {{first_name}}，</p>'
@@ -223,3 +236,87 @@ _LOCALE_ROWS: list[tuple[str, str, str, str, str]] = [
         ),
     ),
 ]
+
+
+def render_media_download(
+    *,
+    locale: str,
+    first_name: str,
+    media_name: str,
+    download_url: str,
+    my_best_auntie_url: str,
+    free_intro_call_url: str,
+) -> tuple[str, str, str]:
+    """Return subject, HTML shell, and plain text for the free-guide mail."""
+    loc = locale if any(row[0] == locale for row in _LOCALE_ROWS) else "en"
+    _loc, subject, header_title, inner_html, text_part = next(
+        row for row in _LOCALE_ROWS if row[0] == loc
+    )
+    values = {
+        "first_name": first_name,
+        "media_name": media_name,
+        "download_url": download_url,
+        "my_best_auntie_url": my_best_auntie_url,
+        "free_intro_call_url": free_intro_call_url,
+    }
+    html_doc = wrap_transactional_html(
+        header_title=header_title,
+        inner_html=fill_placeholders(inner_html, values, as_html=True),
+    )
+    return subject, html_doc, fill_placeholders(text_part, values, as_html=False)
+
+
+def dispatch_media_download_email(
+    *,
+    first_name: str,
+    email: str,
+    media_name: str,
+    download_url: str | None,
+    locale: str,
+) -> None:
+    """Send the free-guide mail. A SES refusal is logged and swallowed."""
+    from_addr = os.getenv("CONFIRMATION_EMAIL_FROM_ADDRESS", "").strip()
+    if not from_addr:
+        logger.warning(
+            "Skipping user download email: CONFIRMATION_EMAIL_FROM_ADDRESS not set"
+        )
+        return
+    if not download_url:
+        logger.warning(
+            "Skipping user download email: download URL missing",
+            extra={"lead_email": mask_email(email)},
+        )
+        return
+    shell = merge_transactional_shell_template_data(locale=locale, template_data={})
+    subject, html_doc, plain = render_media_download(
+        locale=locale,
+        first_name=first_name,
+        media_name=media_name,
+        download_url=download_url,
+        my_best_auntie_url=str(shell.get("my_best_auntie_url") or ""),
+        free_intro_call_url=str(shell.get("free_intro_call_url") or ""),
+    )
+
+    def _send() -> None:
+        accepted = send_mime_email_with_optional_attachments(
+            source=from_addr,
+            to_addresses=[email],
+            subject=subject,
+            body_text=plain,
+            body_html=substitute_shell_placeholders(html_doc, shell),
+            catalogue_id="es.guide.ready",
+        )
+        if not accepted:
+            raise RuntimeError("media download mail was not accepted")
+
+    try:
+        run_with_retry(
+            _send,
+            logger=logger,
+            operation_name="ses.media_download",
+        )
+    except (BotoCoreError, ClientError, OSError, RuntimeError, TypeError, ValueError):
+        logger.exception(
+            "Failed to send media download email",
+            extra={"lead_email": mask_email(email)},
+        )

@@ -241,46 +241,6 @@ def finalize_receipt_pdf_upload(session: Session, *, receipt_id: UUID) -> None:
     session.flush()
 
 
-def send_receipt_email(session: Session, *, receipt_id: UUID, to_email: str) -> None:
-    """Email receipt PDF to customer (best-effort)."""
-    receipt = session.get(CustomerReceipt, receipt_id)
-    if receipt is None or not receipt.issued_pdf_s3_key:
-        return
-    payment = session.get(CustomerPayment, receipt.customer_payment_id)
-    if payment is None:
-        return
-    bucket = os.getenv("ASSETS_BUCKET_NAME", "").strip()
-    if not bucket:
-        logger.warning("ASSETS_BUCKET_NAME missing; cannot attach receipt PDF")
-        return
-    obj = get_s3_client().get_object(Bucket=bucket, Key=receipt.issued_pdf_s3_key)
-    pdf_bytes = obj["Body"].read()
-    src = _confirmation_from_address()
-    if not src:
-        logger.warning("CONFIRMATION_EMAIL_FROM_ADDRESS missing; skip receipt email")
-        return
-    subject = f"Receipt {receipt.receipt_number}"
-    body_text = f"Thank you. Please find your payment receipt {receipt.receipt_number} attached."
-    body_html = f"<p>{body_text}</p>"
-    send_mime_email_with_optional_attachments(
-        source=src,
-        to_addresses=[to_email],
-        subject=subject,
-        body_text=body_text,
-        body_html=body_html,
-        attachments=[
-            (
-                f"receipt-{receipt.receipt_number}.pdf",
-                "application/pdf",
-                pdf_bytes,
-            )
-        ],
-    )
-    # SES message id not captured by send_raw_email wrapper; leave ses_message_id null
-    receipt.email_sent_at = datetime.now(UTC)
-    session.flush()
-
-
 def _canonical_reservation_payment_method(raw: str) -> str:
     """Map client payment method strings to canonical billing method values."""
     pm = (raw or "").strip().lower()
@@ -448,7 +408,11 @@ def ensure_invoice_pdf_storage(session: Session, invoice: CustomerInvoice) -> st
 
 
 def send_invoice_email(
-    session: Session, *, invoice_id: UUID, to_addresses: list[str]
+    session: Session,
+    *,
+    invoice_id: UUID,
+    to_addresses: list[str],
+    catalogue_id: str = "es.billing.issued-invoice",
 ) -> None:
     inv = session.get(CustomerInvoice, invoice_id)
     if inv is None:
@@ -496,14 +460,17 @@ def send_invoice_email(
         faq_url=str(shell.get("faq_url") or ""),
     )
     body_html = substitute_shell_placeholders(html_doc, shell)
-    send_mime_email_with_optional_attachments(
+    sent = send_mime_email_with_optional_attachments(
         source=src,
         to_addresses=to_addresses,
         subject=subject,
         body_text=body_text,
         body_html=body_html,
+        catalogue_id=catalogue_id,
         attachments=[(f"invoice-{num}.pdf", "application/pdf", pdf_bytes)],
     )
+    if not sent:
+        return
     inv.email_sent_at = datetime.now(UTC)
     session.flush()
 

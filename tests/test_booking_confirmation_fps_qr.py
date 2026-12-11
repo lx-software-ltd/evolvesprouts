@@ -34,13 +34,8 @@ def test_decode_fps_qr_png_data_url_rejects_oversized() -> None:
 def test_send_booking_confirmation_uses_mime_with_valid_fps_qr(
     monkeypatch: Any,
 ) -> None:
-    templated = MagicMock()
     mime = MagicMock()
     monkeypatch.setenv("CONFIRMATION_EMAIL_FROM_ADDRESS", "hello@example.com")
-    monkeypatch.setattr(
-        "app.api.public_booking_confirmation_email.send_templated_email",
-        templated,
-    )
     monkeypatch.setattr(
         "app.api.public_booking_confirmation_email.send_mime_email_with_optional_attachments",
         mime,
@@ -70,19 +65,13 @@ def test_send_booking_confirmation_uses_mime_with_valid_fps_qr(
     assert len(atts) == 1
     assert atts[0][0] == "evolvesprouts-booking.ics"
     assert b"BEGIN:VCALENDAR" in atts[0][2]
-    templated.assert_not_called()
 
 
 def test_send_booking_confirmation_mime_ics_without_inline_fps_when_not_pending(
     monkeypatch: Any,
 ) -> None:
-    templated = MagicMock()
     mime = MagicMock()
     monkeypatch.setenv("CONFIRMATION_EMAIL_FROM_ADDRESS", "hello@example.com")
-    monkeypatch.setattr(
-        "app.api.public_booking_confirmation_email.send_templated_email",
-        templated,
-    )
     monkeypatch.setattr(
         "app.api.public_booking_confirmation_email.send_mime_email_with_optional_attachments",
         mime,
@@ -110,19 +99,13 @@ def test_send_booking_confirmation_mime_ics_without_inline_fps_when_not_pending(
     assert atts is not None and len(atts) == 1
     assert b"BEGIN:VCALENDAR" in atts[0][2]
     assert "cid:fps_qr" not in kwargs["body_html"]
-    templated.assert_not_called()
 
 
 def test_send_booking_confirmation_consultation_skips_ics_attachment(
     monkeypatch: Any,
 ) -> None:
-    templated = MagicMock()
     mime = MagicMock()
     monkeypatch.setenv("CONFIRMATION_EMAIL_FROM_ADDRESS", "hello@example.com")
-    monkeypatch.setattr(
-        "app.api.public_booking_confirmation_email.send_templated_email",
-        templated,
-    )
     monkeypatch.setattr(
         "app.api.public_booking_confirmation_email.send_mime_email_with_optional_attachments",
         mime,
@@ -144,23 +127,18 @@ def test_send_booking_confirmation_consultation_skips_ics_attachment(
         locale="en",
     )
 
-    templated.assert_called_once()
-    mime.assert_not_called()
-    merged = templated.call_args.kwargs["template_data"]
-    assert merged.get("include_calendar_note_after_schedule_html") is False
-    assert merged.get("include_calendar_note_after_schedule_plain") is False
+    mime.assert_called_once()
+    kwargs = mime.call_args.kwargs
+    assert kwargs["catalogue_id"] == "es.booking.confirmed"
+    assert kwargs.get("attachments") is None
+    assert "include_calendar_note_after_schedule" not in kwargs["body_html"]
 
 
 def test_send_booking_confirmation_falls_back_when_fps_qr_invalid(
     monkeypatch: Any,
 ) -> None:
-    templated = MagicMock()
     mime = MagicMock()
     monkeypatch.setenv("CONFIRMATION_EMAIL_FROM_ADDRESS", "hello@example.com")
-    monkeypatch.setattr(
-        "app.api.public_booking_confirmation_email.send_templated_email",
-        templated,
-    )
     monkeypatch.setattr(
         "app.api.public_booking_confirmation_email.send_mime_email_with_optional_attachments",
         mime,
@@ -179,8 +157,8 @@ def test_send_booking_confirmation_falls_back_when_fps_qr_invalid(
         fps_qr_image_data_url="data:image/png;base64,not-valid-base64!!!",
     )
 
-    templated.assert_called_once()
-    mime.assert_not_called()
-    merged = templated.call_args.kwargs["template_data"]
-    assert merged.get("include_fps_instructions") is True
-    assert merged.get("payment_method") == "FPS"
+    mime.assert_called_once()
+    kwargs = mime.call_args.kwargs
+    assert kwargs["png_bytes"] is None
+    assert kwargs["catalogue_id"] == "es.booking.confirmed"
+    assert "FPS" in kwargs["body_html"]

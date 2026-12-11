@@ -13,7 +13,7 @@ SUBJECT_PREFIX: dict[str, str] = {
     "zh-CN": "发票 ",
     "zh-HK": "發票 ",
 }
-SUBJECT_SUFFIX: Final[str] = " — Evolve Sprouts"
+SUBJECT_SUFFIX: Final[str] = ""
 
 HEADER_TITLE: dict[str, str] = {
     "en": "YOUR INVOICE IS READY!",

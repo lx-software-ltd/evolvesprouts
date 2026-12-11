@@ -1,3 +1,5 @@
+# ruff: noqa: E402
+# isort: skip_file
 """Passwordless Cognito custom auth helpers."""
 
 from __future__ import annotations
@@ -6,10 +8,25 @@ import logging
 import os
 import secrets
 import string
-
+import sys
+from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from app.services.aws_clients import get_ses_client
+_APP_DIR = str(Path(__file__).resolve().parents[1])
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+from mail_kit.model import (
+    Action,
+    Code,
+    Delivery,
+    Headline,
+    Message,
+    Paragraph,
+    Template,
+)
+
+from app.services.mail_outbound import deliver
 
 logger = logging.getLogger(__name__)
 
@@ -35,33 +52,32 @@ def send_sign_in_email(email: str, code: str) -> None:
         logger.warning("SES_FROM_ADDRESS not set; skipping email send.")
         return
 
-    base_url = os.getenv("LOGIN_LINK_BASE_URL", "")
-    login_link = _build_login_link(base_url, email, code)
-
-    subject = "Your Evolve Sprouts sign-in link"
-    lines = [
-        "Use the code below to finish signing in:",
-        "",
-        code,
+    login_link = _build_login_link(os.getenv("LOGIN_LINK_BASE_URL", ""), email, code)
+    blocks: list[Headline | Paragraph | Code | Action] = [
+        Headline("Your sign-in code"),
+        Paragraph("Use the code below to finish signing in."),
+        Code(code),
     ]
-    if login_link:
-        lines.extend(
-            [
-                "",
-                "Or tap this link to continue:",
-                login_link,
-            ]
-        )
-    lines.append("")
-    lines.append("If you did not request this, you can ignore this email.")
-
-    get_ses_client().send_email(
-        Source=from_address,
-        Destination={"ToAddresses": [email]},
-        Message={
-            "Subject": {"Data": subject, "Charset": "UTF-8"},
-            "Body": {"Text": {"Data": "\n".join(lines), "Charset": "UTF-8"}},
-        },
+    if login_link and login_link.startswith("https://"):
+        blocks.append(Action("Sign in", login_link))
+    blocks.append(Paragraph("If you did not request this, you can ignore this email."))
+    reply_to = os.getenv("SUPPORT_EMAIL", "").strip() or from_address
+    deliver(
+        Message(
+            catalogue_id="es.auth.sign-in",
+            template=Template.ACCOUNT,
+            brand="evolvesprouts",
+            blocks=tuple(blocks),
+            subject="Your Evolve Sprouts sign-in link",
+            why="because you asked to sign in",
+        ),
+        Delivery(
+            from_address=from_address,
+            from_name="Evolve Sprouts",
+            to=(email,),
+            reply_to=reply_to,
+            environment="staging",
+        ),
     )
 
 

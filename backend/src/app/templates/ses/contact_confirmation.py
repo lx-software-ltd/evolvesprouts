@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.templates.ses.email_shell import wrap_transactional_html
+from app.templates.ses.fill import fill_placeholders
 
 _CTA_LINK = "color:#C84A16;font-weight:600;"
 
@@ -28,7 +29,7 @@ def get_ses_template_definitions() -> list[dict[str, Any]]:
 _LOCALE_ROWS: list[tuple[str, str, str, str, str]] = [
     (
         "en",
-        "We received your message — Evolve Sprouts",
+        "We received your message",
         "YOUR MESSAGE IS IN SAFE HANDS!",
         (
             '<p style="margin:0 0 12px;">Hi {{first_name}},</p>'
@@ -52,7 +53,7 @@ _LOCALE_ROWS: list[tuple[str, str, str, str, str]] = [
     ),
     (
         "zh-CN",
-        "我们已收到您的留言 — Evolve Sprouts",
+        "我们已收到您的留言",
         "您的留言我们已妥善收到！",
         (
             '<p style="margin:0 0 12px;">您好 {{first_name}}，</p>'
@@ -74,7 +75,7 @@ _LOCALE_ROWS: list[tuple[str, str, str, str, str]] = [
     ),
     (
         "zh-HK",
-        "我們已收到您的留言 — Evolve Sprouts",
+        "我們已收到您的留言",
         "您的留言我們已妥善收到！",
         (
             '<p style="margin:0 0 12px;">您好 {{first_name}}，</p>'
@@ -95,3 +96,27 @@ _LOCALE_ROWS: list[tuple[str, str, str, str, str]] = [
         ),
     ),
 ]
+
+
+def render_contact_confirmation(
+    *,
+    locale: str,
+    first_name: str,
+    faq_url: str,
+    whatsapp_url: str,
+) -> tuple[str, str, str]:
+    """Return subject, HTML shell, and plain text for one contact confirmation."""
+    loc = locale if any(row[0] == locale for row in _LOCALE_ROWS) else "en"
+    _loc, subject, header_title, inner_html, text_part = next(
+        row for row in _LOCALE_ROWS if row[0] == loc
+    )
+    values = {
+        "first_name": first_name,
+        "faq_url": faq_url,
+        "whatsapp_url": whatsapp_url,
+    }
+    html_doc = wrap_transactional_html(
+        header_title=header_title,
+        inner_html=fill_placeholders(inner_html, values, as_html=True),
+    )
+    return subject, html_doc, fill_placeholders(text_part, values, as_html=False)

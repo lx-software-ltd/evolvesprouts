@@ -34,6 +34,7 @@ def test_send_mime_email_with_optional_attachments_mixed_inline_png_and_ics(
         subject="Booking",
         body_text="plain",
         body_html="<p>html</p>",
+        catalogue_id="es.booking.confirmed",
         inline_image_cid="fps_qr",
         png_bytes=tiny_png,
         attachments=[
@@ -85,10 +86,9 @@ def test_send_mime_email_with_optional_attachments_ics_only_no_png(
         subject="S",
         body_text="t",
         body_html="<p>h</p>",
+        catalogue_id="es.booking.confirmed",
         png_bytes=None,
-        attachments=[
-            ("x.ics", "text/calendar; charset=utf-8; method=PUBLISH", ics_body)
-        ],
+        attachments=[("x.ics", "text/calendar; charset=utf-8; method=PUBLISH", ics_body)],
     )
 
     raw = captured["raw"]

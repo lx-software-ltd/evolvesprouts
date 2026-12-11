@@ -6,10 +6,7 @@ import os
 from typing import Any
 
 from app.api.public_form_hooks import normalize_body_locale
-from app.services.email import (
-    send_mime_email_with_optional_attachments,
-    send_templated_email,
-)
+from app.services.email import send_mime_email_with_optional_attachments
 from app.templates.booking_confirmation_content import BOOKING_ICS_ATTACHMENT_FILENAME
 from app.templates.booking_confirmation_render import (
     booking_confirmation_template_merge_data,
@@ -113,25 +110,19 @@ def send_booking_confirmation_email(
                     ics_bytes,
                 )
             ]
-        try:
-            send_mime_email_with_optional_attachments(
-                source=from_addr,
-                to_addresses=[to_email.strip().lower()],
-                subject=subj,
-                body_text=plain_text,
-                body_html=full_html,
-                inline_image_cid=None,
-                png_bytes=None,
-                attachments=intro_attachments,
-            )
-        except Exception:
-            logger.exception(
-                "Intro-call confirmation email failed (MIME path)",
-                extra={"lead_email": mask_email(to_email)},
-            )
+        send_mime_email_with_optional_attachments(
+            source=from_addr,
+            to_addresses=[to_email.strip().lower()],
+            subject=subj,
+            body_text=plain_text,
+            body_html=full_html,
+            catalogue_id="es.intro-call.confirmed",
+            inline_image_cid=None,
+            png_bytes=None,
+            attachments=intro_attachments,
+        )
         return
 
-    template = f"evolvesprouts-booking-confirmation-{loc}"
     data: dict[str, Any] = booking_confirmation_template_merge_data(
         locale=loc,
         full_name=full_name,
@@ -193,76 +184,54 @@ def send_booking_confirmation_email(
                 extra={"lead_email": mask_email(to_email)},
             )
 
-    use_mime_path = png_bytes is not None or ics_bytes is not None
-
-    if use_mime_path:
-        wa_url = str(merged.get("whatsapp_url") or "").strip()
-        faq_url = str(merged.get("faq_url") or "").strip()
-        attach_ics = ics_bytes is not None
-        subject, html_doc, plain_text = render_booking_confirmation_email(
-            locale=loc,
-            full_name=full_name,
-            title=title,
-            service_key=service_key,
-            service_type=service_type,
-            schedule_date=schedule_date,
-            schedule_time=schedule_time,
-            location_name=location_name,
-            location_address=location_address,
-            primary_session_iso=primary_session_iso,
-            primary_session_end_iso=primary_session_end_iso,
-            booking_system=booking_system,
-            service_tier_label=service_tier_label,
-            payment_method_code=payment_method,
-            total_amount=total_amount,
-            is_pending_payment=is_pending_payment,
-            whatsapp_url=wa_url,
-            faq_url=faq_url,
-            include_fps_qr_image=png_bytes is not None,
-            consultation_writing_focus_label=consultation_writing_focus_label,
-            consultation_level_label=consultation_level_label,
-            attach_calendar_invite_ics=attach_ics,
-            session_slots=session_slots,
-            location_url=location_url,
-            is_free=is_free,
-        )
-        full_html = substitute_shell_placeholders(html_doc, merged)
-        mime_attachments: list[tuple[str, str, bytes]] | None = None
-        if ics_bytes is not None:
-            mime_attachments = [
-                (
-                    BOOKING_ICS_ATTACHMENT_FILENAME,
-                    "text/calendar; charset=utf-8; method=PUBLISH",
-                    ics_bytes,
-                )
-            ]
-        try:
-            send_mime_email_with_optional_attachments(
-                source=from_addr,
-                to_addresses=[to_email.strip().lower()],
-                subject=subject,
-                body_text=plain_text,
-                body_html=full_html,
-                inline_image_cid="fps_qr" if png_bytes is not None else None,
-                png_bytes=png_bytes,
-                attachments=mime_attachments,
+    wa_url = str(merged.get("whatsapp_url") or "").strip()
+    faq_url = str(merged.get("faq_url") or "").strip()
+    attach_ics = ics_bytes is not None
+    subject, html_doc, plain_text = render_booking_confirmation_email(
+        locale=loc,
+        full_name=full_name,
+        title=title,
+        service_key=service_key,
+        service_type=service_type,
+        schedule_date=schedule_date,
+        schedule_time=schedule_time,
+        location_name=location_name,
+        location_address=location_address,
+        primary_session_iso=primary_session_iso,
+        primary_session_end_iso=primary_session_end_iso,
+        booking_system=booking_system,
+        service_tier_label=service_tier_label,
+        payment_method_code=payment_method,
+        total_amount=total_amount,
+        is_pending_payment=is_pending_payment,
+        whatsapp_url=wa_url,
+        faq_url=faq_url,
+        include_fps_qr_image=png_bytes is not None,
+        consultation_writing_focus_label=consultation_writing_focus_label,
+        consultation_level_label=consultation_level_label,
+        attach_calendar_invite_ics=attach_ics,
+        session_slots=session_slots,
+        location_url=location_url,
+        is_free=is_free,
+    )
+    full_html = substitute_shell_placeholders(html_doc, merged)
+    mime_attachments: list[tuple[str, str, bytes]] | None = None
+    if ics_bytes is not None:
+        mime_attachments = [
+            (
+                BOOKING_ICS_ATTACHMENT_FILENAME,
+                "text/calendar; charset=utf-8; method=PUBLISH",
+                ics_bytes,
             )
-        except Exception:
-            logger.exception(
-                "Booking confirmation email failed (MIME path)",
-                extra={"lead_email": mask_email(to_email)},
-            )
-        return
-
-    try:
-        send_templated_email(
-            source=from_addr,
-            to_addresses=[to_email.strip().lower()],
-            template_name=template,
-            template_data=merged,
-        )
-    except Exception:
-        logger.exception(
-            "Booking confirmation email failed",
-            extra={"lead_email": mask_email(to_email), "template": template},
-        )
+        ]
+    send_mime_email_with_optional_attachments(
+        source=from_addr,
+        to_addresses=[to_email.strip().lower()],
+        subject=subject,
+        body_text=plain_text,
+        body_html=full_html,
+        catalogue_id="es.booking.confirmed",
+        inline_image_cid="fps_qr" if png_bytes is not None else None,
+        png_bytes=png_bytes,
+        attachments=mime_attachments,
+    )

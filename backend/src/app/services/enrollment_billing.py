@@ -266,6 +266,7 @@ def attach_public_invoice(
             receipt_id=followup.receipt_id,
             warning="Invoice issued with no attendee email, so it was not sent.",
             duplicate=duplicate,
+            mail_id="es.billing.public-invoice",
         )
     return BillingFollowup(
         payment_id=followup.payment_id,
@@ -277,6 +278,7 @@ def attach_public_invoice(
         email_to=email,
         warning=followup.warning,
         duplicate=duplicate,
+        mail_id="es.billing.public-invoice",
     )
 
 
@@ -293,6 +295,7 @@ def finalize_enrollment_billing(followup: BillingFollowup) -> None:
                     session,
                     invoice_id=followup.invoice_id,
                     to_addresses=[followup.email_to],
+                    catalogue_id=followup.mail_id,
                 )
             session.commit()
     except Exception:

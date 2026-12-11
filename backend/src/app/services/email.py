@@ -1,18 +1,29 @@
+# ruff: noqa: E402
+# isort: skip_file
 """SES email sending helpers."""
 
 from __future__ import annotations
 
-import json
 import os
-from email import policy
+import sys
+from collections.abc import Iterable
+from email import encoders, policy
 from email.message import Message
 from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email import encoders
-from typing import Any
-from collections.abc import Iterable
+from email.utils import formataddr, make_msgid
+from pathlib import Path
+
+_APP_DIR = str(Path(__file__).resolve().parents[1])
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
+from botocore.exceptions import BotoCoreError, ClientError
+from mail_kit.model import MailKitError
+from mail_kit.subjects import customer_subject
+from mail_kit.textutil import clip
 
 from app.services.aws_clients import get_ses_client
 from app.utils.deployment import is_production
@@ -21,7 +32,6 @@ from app.utils.logging import get_logger
 logger = get_logger(__name__)
 
 _STAGING_TEST_EMAIL_ENV = "STAGING_TEST_EMAIL_ADDRESS"
-_BODY_PREVIEW_MAX = 2000
 
 
 def _maybe_redirect_staging_recipients() -> list[str] | None:
@@ -32,156 +42,6 @@ def _maybe_redirect_staging_recipients() -> list[str] | None:
     return [redirect]
 
 
-def _log_staging_email_skip(
-    *,
-    kind: str,
-    source: str,
-    to_addresses: Iterable[str],
-    subject: str | None = None,
-    template_name: str | None = None,
-    template_data: dict[str, Any] | None = None,
-    body_text: str | None = None,
-    body_html: str | None = None,
-) -> None:
-    to_list = list(to_addresses)
-    preview = ""
-    if body_text:
-        preview = body_text[:_BODY_PREVIEW_MAX]
-    elif body_html:
-        preview = body_html[:_BODY_PREVIEW_MAX]
-    elif template_data is not None:
-        try:
-            preview = json.dumps(template_data, default=str)[:_BODY_PREVIEW_MAX]
-        except (TypeError, ValueError):
-            preview = str(template_data)[:_BODY_PREVIEW_MAX]
-    logger.info(
-        "Staging email send skipped or redirected (no SES in non-production)",
-        extra={
-            "email_kind": kind,
-            "from": source,
-            "to": to_list,
-            "subject": subject,
-            "template": template_name,
-            "body_preview": preview,
-        },
-    )
-
-
-def send_email(
-    *,
-    source: str,
-    to_addresses: Iterable[str],
-    subject: str,
-    body_text: str,
-    body_html: str | None = None,
-) -> None:
-    """Send a plain or HTML email via SES."""
-    to_list = list(to_addresses)
-    if not is_production():
-        redirected = _maybe_redirect_staging_recipients()
-        if redirected is None:
-            _log_staging_email_skip(
-                kind="send_email",
-                source=source,
-                to_addresses=to_list,
-                subject=subject,
-                body_text=body_text,
-                body_html=body_html,
-            )
-            return
-        to_list = redirected
-    message: dict[str, Any] = {
-        "Subject": {"Data": subject, "Charset": "UTF-8"},
-        "Body": {"Text": {"Data": body_text, "Charset": "UTF-8"}},
-    }
-    if body_html:
-        message["Body"]["Html"] = {"Data": body_html, "Charset": "UTF-8"}
-
-    get_ses_client().send_email(
-        Source=source,
-        Destination={"ToAddresses": to_list},
-        Message=message,
-    )
-
-
-def send_templated_email(
-    *,
-    source: str,
-    to_addresses: Iterable[str],
-    template_name: str,
-    template_data: dict[str, Any],
-) -> None:
-    """Send a templated email via SES."""
-    to_list = list(to_addresses)
-    if not is_production():
-        redirected = _maybe_redirect_staging_recipients()
-        if redirected is None:
-            _log_staging_email_skip(
-                kind="send_templated_email",
-                source=source,
-                to_addresses=to_list,
-                template_name=template_name,
-                template_data=template_data,
-            )
-            return
-        to_list = redirected
-    get_ses_client().send_templated_email(
-        Source=source,
-        Destination={"ToAddresses": to_list},
-        Template=template_name,
-        TemplateData=json.dumps(template_data),
-    )
-
-
-def send_mime_email_with_inline_png(
-    *,
-    source: str,
-    to_addresses: Iterable[str],
-    subject: str,
-    body_text: str,
-    body_html: str,
-    inline_image_cid: str,
-    png_bytes: bytes,
-    inline_filename: str = "fps-qr.png",
-) -> None:
-    """Send multipart/related HTML email with one inline PNG (referenced as cid:...)."""
-    to_list = list(to_addresses)
-    if not is_production():
-        redirected = _maybe_redirect_staging_recipients()
-        if redirected is None:
-            _log_staging_email_skip(
-                kind="send_mime_email_with_inline_png",
-                source=source,
-                to_addresses=to_list,
-                subject=subject,
-                body_text=body_text,
-                body_html=body_html,
-            )
-            return
-        to_list = redirected
-    root = MIMEMultipart("related", policy=policy.SMTP)
-    root["Subject"] = subject
-    root["From"] = source
-    root["To"] = ", ".join(to_list)
-
-    alt = MIMEMultipart("alternative")
-    alt.attach(MIMEText(body_text, "plain", "utf-8"))
-    alt.attach(MIMEText(body_html, "html", "utf-8"))
-    root.attach(alt)
-
-    image = MIMEImage(png_bytes, _subtype="png")
-    image.add_header("Content-ID", f"<{inline_image_cid}>")
-    image.add_header("Content-Disposition", "inline", filename=inline_filename)
-    root.attach(image)
-
-    raw_bytes = root.as_bytes()
-    get_ses_client().send_raw_email(
-        Source=source,
-        Destinations=to_list,
-        RawMessage={"Data": raw_bytes},
-    )
-
-
 def send_mime_email_with_optional_attachments(
     *,
     source: str,
@@ -189,26 +49,38 @@ def send_mime_email_with_optional_attachments(
     subject: str,
     body_text: str,
     body_html: str,
+    catalogue_id: str,
     inline_image_cid: str | None = None,
     png_bytes: bytes | None = None,
     inline_filename: str = "fps-qr.png",
     attachments: Iterable[tuple[str, str, bytes]] | None = None,
-) -> None:
-    """Send multipart email: optional inline PNG (cid) and optional file attachments."""
+    from_name: str = "Evolve Sprouts",
+    reply_to: str | None = None,
+) -> bool:
+    """Send customer MIME. Does not raise. True only when SES accepts it."""
     to_list = list(to_addresses)
+    try:
+        safe_subject = customer_subject(_strip_subject_marks(subject))
+    except MailKitError:
+        logger.warning(
+            "lx_mail_skipped",
+            extra={"tag": "lx_mail_skipped", "id": catalogue_id, "reason": "invalid"},
+        )
+        return False
     if not is_production():
         redirected = _maybe_redirect_staging_recipients()
         if redirected is None:
-            _log_staging_email_skip(
-                kind="send_mime_email_with_optional_attachments",
-                source=source,
-                to_addresses=to_list,
-                subject=subject,
-                body_text=body_text,
-                body_html=body_html,
+            logger.info(
+                "lx_mail_skipped",
+                extra={
+                    "tag": "lx_mail_skipped",
+                    "id": catalogue_id,
+                    "reason": "no staging address",
+                },
             )
-            return
+            return False
         to_list = redirected
+        safe_subject = clip("[staging] " + safe_subject, 120)
     alt = MIMEMultipart("alternative")
     alt.attach(MIMEText(body_text, "plain", "utf-8"))
     alt.attach(MIMEText(body_html, "html", "utf-8"))
@@ -231,9 +103,6 @@ def send_mime_email_with_optional_attachments(
     root: Message
     if file_parts:
         root = MIMEMultipart("mixed", policy=policy.SMTP)
-        root["Subject"] = subject
-        root["From"] = source
-        root["To"] = ", ".join(to_list)
         root.attach(body_root)
         for filename, content_type, payload in file_parts:
             ct_lower = content_type.lower().strip()
@@ -264,16 +133,77 @@ def send_mime_email_with_optional_attachments(
                 bin_part.add_header("Content-Type", content_type)
                 part = bin_part
             root.attach(part)
-        raw_bytes = root.as_bytes()
     else:
         root = body_root
-        root["Subject"] = subject
-        root["From"] = source
-        root["To"] = ", ".join(to_list)
-        raw_bytes = root.as_bytes()
-
-    get_ses_client().send_raw_email(
-        Source=source,
-        Destinations=to_list,
-        RawMessage={"Data": raw_bytes},
+    _stamp_customer_headers(
+        root,
+        source=source,
+        from_name=from_name,
+        to_list=to_list,
+        subject=safe_subject,
+        catalogue_id=catalogue_id,
+        reply_to=reply_to or source,
     )
+    raw_bytes = root.as_bytes()
+    try:
+        response = get_ses_client().send_raw_email(
+            Source=source,
+            Destinations=to_list,
+            RawMessage={"Data": raw_bytes},
+        )
+    except (
+        BotoCoreError,
+        ClientError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        logger.error(
+            "lx_mail_failed",
+            extra={
+                "tag": "lx_mail_failed",
+                "id": catalogue_id,
+                "error": type(exc).__name__,
+            },
+        )
+        return False
+    ses_id = ""
+    if isinstance(response, dict):
+        ses_id = str(response.get("MessageId") or "")
+    logger.info(
+        "lx_mail_sent",
+        extra={
+            "tag": "lx_mail_sent",
+            "id": catalogue_id,
+            "ses": ses_id,
+            "to": len(to_list),
+        },
+    )
+    return True
+
+
+def _strip_subject_marks(value: str) -> str:
+    return "".join(char for char in value if char not in "[]!")
+
+
+def _stamp_customer_headers(
+    root: Message,
+    *,
+    source: str,
+    from_name: str,
+    to_list: list[str],
+    subject: str,
+    catalogue_id: str,
+    reply_to: str,
+) -> None:
+    domain = source.split("@", 1)[-1] or "localhost"
+    message_id = make_msgid(domain=domain)
+    environment = "production" if is_production() else "staging"
+    root["Subject"] = subject
+    root["From"] = formataddr((from_name, source))
+    root["To"] = ", ".join(to_list)
+    root["Reply-To"] = reply_to
+    root["Message-ID"] = message_id
+    root["Auto-Submitted"] = "auto-generated"
+    root["X-LX-Mail"] = f"{catalogue_id}; env={environment}; id={message_id}"
