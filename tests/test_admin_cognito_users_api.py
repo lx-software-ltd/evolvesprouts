@@ -152,6 +152,46 @@ def test_list_maps_users_and_staff_groups(
     )
 
 
+def test_list_normalizes_proxy_datetime_strings(
+    monkeypatch: Any,
+    api_gateway_event: Any,
+    admin_identity: dict[str, str],
+    cognito_env: None,
+) -> None:
+    def fake_invoke(
+        _service: str, action: str, params: dict[str, Any]
+    ) -> dict[str, Any]:
+        if action == "list_users":
+            row = _list_user(
+                "ada@example.com",
+                sub="sub-ada",
+                email="ada@example.com",
+                name="Ada",
+            )
+            row["UserCreateDate"] = "2026-01-01 00:00:00+00:00"
+            row["UserLastModifiedDate"] = "2026-01-02 12:30:00.123456+00:00"
+            return {"Users": [row]}
+        if action == "list_users_in_group":
+            return {"Users": []}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(admin_cognito_users.aws_proxy, "invoke", fake_invoke)
+
+    response = admin_cognito_users.handle_admin_cognito_users_request(
+        api_gateway_event(
+            method="GET",
+            path="/v1/admin/cognito-users",
+            authorizer_context=admin_identity,
+        ),
+        "GET",
+        "/v1/admin/cognito-users",
+    )
+    assert response["statusCode"] == 200
+    payload = json.loads(response["body"])
+    assert payload["items"][0]["created_at"] == "2026-01-01T00:00:00+00:00"
+    assert payload["items"][0]["updated_at"] == "2026-01-02T12:30:00.123456+00:00"
+
+
 def test_list_uses_email_filter(
     monkeypatch: Any,
     api_gateway_event: Any,

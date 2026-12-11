@@ -19,7 +19,7 @@ from app.api.admin_request import (
     route_has_prefix,
     split_route_parts,
 )
-from app.api.admin_users import _extract_cognito_attribute
+from app.api.admin_users import _as_iso, _extract_cognito_attribute
 from app.api.admin_validators import (
     MAX_NAME_LENGTH,
     validate_email,
@@ -476,12 +476,6 @@ def _reject_self_change(
 
 def _temporary_password() -> str:
     return f"{secrets.token_urlsafe(18)}Aa1!"
-
-
-def _as_iso(value: Any) -> str | None:
-    if isinstance(value, str):
-        return value or None
-    return None if value is None else str(value)
 
 
 def _invoke(action: str, params: dict[str, Any]) -> dict[str, Any]:
