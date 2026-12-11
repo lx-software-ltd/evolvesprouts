@@ -26,15 +26,11 @@ __all__ = ["database_url", "libpq_conn_url"]
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
-        "access_fail_closed: do not seed grants or accept a cached API key group",
+        "access_fail_closed: do not insert a key or replace the engine",
     )
     config.addinivalue_line(
         "markers",
-        "access_real: re-read the stored key and types from the database",
-    )
-    config.addinivalue_line(
-        "markers",
-        "seed_grants: seed an api_keys row so the access_real re-read can run",
+        "access_real: this test installs its own engines and skips the shared fixture",
     )
 
 
@@ -43,8 +39,6 @@ def _production_access(request: pytest.FixtureRequest) -> bool:
     node_path = str(getattr(request.node, "path", request.fspath)).replace("\\", "/")
     if "/tests/integration/" in f"/{node_path}":
         return True
-    if request.node.get_closest_marker("seed_grants"):
-        return False
     if request.node.get_closest_marker("access_fail_closed"):
         return True
     return bool(request.node.get_closest_marker("access_real"))
@@ -60,8 +54,9 @@ def _unit_access_same_code(
     DATABASE_URL those functions read a SQLite schema with the catalogue
     seed. With DATABASE_URL they read that database through an engine that
     follows the URL. The application engine forces SSL, and the CI Postgres
-    does not speak it. A partner call re-reads the key row; the authorizer
-    scope is inserted only when the row is missing.
+    does not speak it. A partner call re-reads the key row. A missing row is
+    inserted from the authorizer scope, so a test on this fixture cannot
+    observe a missing-key denial. That denial is covered by access_fail_closed.
     """
     from app.access import gate, grants, stored
     from app.api.partner import token_auth

@@ -10,8 +10,6 @@ import pytest
 from app.auth import api_token_authorizer as ata
 from app.services.api_keys import generate_api_key
 
-pytestmark = pytest.mark.seed_grants
-
 
 class _FakeRepo:
     def __init__(self, api_key: Any | None) -> None:

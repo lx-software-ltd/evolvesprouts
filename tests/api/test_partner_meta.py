@@ -12,8 +12,6 @@ from app.api.partner import meta_conversations as pmeta
 from app.db.models.enums import MetaChannel, MetaMessageDirection
 from app.exceptions import AuthenticationError, AuthorizationError
 
-pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
-
 
 def _token_event(
     api_gateway_event: Any,
