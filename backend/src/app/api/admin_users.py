@@ -108,3 +108,14 @@ def _extract_cognito_attribute(attributes: Any, key: str) -> str | None:
         if isinstance(value, str):
             return value
     return None
+
+
+def _as_iso(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = value.strip() if isinstance(value, str) else str(value).strip()
+    if not text:
+        return None
+    if len(text) >= 19 and text[10] == " ":
+        return text.replace(" ", "T", 1)
+    return text
