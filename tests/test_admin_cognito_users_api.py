@@ -547,11 +547,7 @@ def test_group_audit_failure_restores_every_previous_staff_group(
     assert added.count("manager") == 1
 
 
-def test_failed_rollback_logs_and_reraises(
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    from app.access.group_audit import record_group_change
+def _closed_audit(monkeypatch: pytest.MonkeyPatch) -> None:
     from sqlalchemy.exc import SQLAlchemyError
 
     class _Session:
@@ -578,19 +574,59 @@ def test_failed_rollback_logs_and_reraises(
         "app.access.group_audit.set_audit_context", lambda *_a, **_k: None
     )
 
+
+def test_failed_rollback_logs_the_target_and_returns_503(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from app.access.group_audit import record_group_change
+
+    _closed_audit(monkeypatch)
+
     def revert() -> None:
         raise AwsProxyError("ServiceException", "down")
 
-    with caplog.at_level("WARNING"), pytest.raises(AwsProxyError, match="down"):
+    with (
+        caplog.at_level("ERROR"),
+        pytest.raises(ServiceUnavailable, match="could not be undone") as raised,
+    ):
         record_group_change(
             actor_sub="actor",
-            target_sub="target",
+            target_sub="target-sub",
             previous_group="admin",
             next_group="instructor",
             request_id="req",
             revert=revert,
         )
-    assert "group_change_rollback_failed" in caplog.text
+    assert raised.value.status_code == 503
+    assert isinstance(raised.value.__cause__, AwsProxyError)
+    assert "target_sub=target-sub" in caplog.text
+    assert "previous_group=admin" in caplog.text
+    assert "next_group=instructor" in caplog.text
+    assert "down" not in caplog.text
+
+
+def test_failed_rollback_hides_an_app_error_behind_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.access.group_audit import record_group_change
+
+    _closed_audit(monkeypatch)
+
+    def revert() -> None:
+        raise AuthorizationError("Admin access is required")
+
+    with pytest.raises(ServiceUnavailable, match="could not be undone") as raised:
+        record_group_change(
+            actor_sub="actor",
+            target_sub="target-sub",
+            previous_group="manager",
+            next_group="instructor",
+            request_id="req",
+            revert=revert,
+        )
+    assert raised.value.status_code == 503
+    assert isinstance(raised.value.__cause__, AuthorizationError)
 
 
 def test_cannot_remove_own_staff_group(
