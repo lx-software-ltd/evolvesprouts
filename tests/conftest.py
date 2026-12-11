@@ -34,6 +34,19 @@ def pytest_configure(config: pytest.Config) -> None:
     )
 
 
+_shared_url_engine: Any = None
+
+
+def _shared_database_engine() -> Any:
+    """One engine for DATABASE_URL. This is not get_engine() and does not force SSL."""
+    global _shared_url_engine
+    if _shared_url_engine is None:
+        from sqlalchemy import create_engine
+
+        _shared_url_engine = create_engine(os.environ["DATABASE_URL"])
+    return _shared_url_engine
+
+
 def _production_access(request: pytest.FixtureRequest) -> bool:
     """Fail-closed and database matrix tests keep the process engine."""
     node_path = str(getattr(request.node, "path", request.fspath)).replace("\\", "/")
@@ -52,9 +65,10 @@ def _unit_access_same_code(
 
     Grants and stored types use the application functions. Without
     DATABASE_URL those functions read a SQLite schema with the catalogue
-    seed. With DATABASE_URL they read that database through an engine that
-    follows the URL. The application engine forces SSL, and the CI Postgres
-    does not speak it. A partner call re-reads the key row. A missing row is
+    seed. With DATABASE_URL they read that database through one process-wide
+    engine that follows the URL. That engine is not get_engine(): the
+    application helper forces SSL, and the CI Postgres does not speak it.
+    A partner call re-reads the key row. A missing row is
     inserted from the authorizer scope, so a test on this fixture cannot
     observe a missing-key denial. That denial is covered by access_fail_closed.
     """
@@ -64,18 +78,14 @@ def _unit_access_same_code(
 
     from tests.helpers.access_db import begin_key_cleanup, delete_noted_keys, insert_key
 
-    grants.invalidate_grant_cache()
+    gate.begin_access_reads()
     if _production_access(request):
         yield
-        grants.invalidate_grant_cache()
+        gate.begin_access_reads()
         return
 
     if os.getenv("DATABASE_URL"):
-        from sqlalchemy import create_engine
-
-        # The application engine forces sslmode=require. The CI Postgres
-        # does not speak SSL, so the test engine follows the URL as given.
-        engine = create_engine(os.environ["DATABASE_URL"])
+        engine = _shared_database_engine()
     else:
         from tests.helpers.access_db import sqlite_access_engine
 
@@ -119,8 +129,9 @@ def _unit_access_same_code(
     monkeypatch.setattr(token_auth, "get_api_token_context", _context)
     yield
     delete_noted_keys(engine)
-    engine.dispose()
-    grants.invalidate_grant_cache()
+    if not os.getenv("DATABASE_URL"):
+        engine.dispose()
+    gate.begin_access_reads()
 
 
 @pytest.fixture
