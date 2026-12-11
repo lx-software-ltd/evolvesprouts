@@ -54,8 +54,8 @@ def record_group_change(
                 revert()
             except (AppError, AwsProxyError, OSError, RuntimeError) as rollback_error:
                 logger.error(
-                    "group_change_rollback_failed target_sub=%s previous_group=%s "
-                    "next_group=%s error=%s",
+                    "access_integrity group_change_rollback_failed "
+                    "target_sub=%s previous_group=%s next_group=%s error=%s",
                     target_sub,
                     previous_group,
                     next_group,
