@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_request import parse_limit, parse_uuid, query_param
 from app.api.inbox_common import (
     encode_last_message_cursor,
@@ -21,7 +22,7 @@ from app.api.inbox_common import (
     parse_last_message_cursor,
 )
 from app.api.partner.token_auth import require_api_token
-from app.api.shared_request import route_has_prefix, split_route_parts
+from app.api.shared_request import split_route_parts
 from app.db.engine import get_engine
 from app.db.models.contact import contact_full_name
 from app.db.models.whatsapp import WhatsAppConversation, WhatsAppMessage
@@ -35,12 +36,7 @@ _FALLBACK_NAME_RE = re.compile(r"^WhatsApp\s+\d{4}$", re.IGNORECASE)
 
 def route_exists(path: str) -> bool:
     """True when this handler owns the path, including a wrong method."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "whatsapp"):
-        return False
-    if len(parts) == 3 and parts[2] == "conversations":
-        return True
-    return len(parts) == 5 and parts[2] == "conversations" and parts[4] == "messages"
+    return route_known_under(path, "/v1/partner/whatsapp")
 
 
 def handle_partner_whatsapp_request(

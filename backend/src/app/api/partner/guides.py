@@ -18,6 +18,7 @@ from botocore.exceptions import ClientError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_request import parse_body, parse_uuid, query_param, request_id
 from app.api.assets.admin_assets import _create_asset
 from app.api.assets.admin_share_links import ensure_default_share_link_for_public_asset
@@ -33,7 +34,7 @@ from app.api.assets.assets_serializers import (
 )
 from app.api.assets.assets_storage import delete_s3_object, head_s3_object
 from app.api.partner.token_auth import require_api_token, token_actor_sub
-from app.api.shared_request import route_has_prefix, split_route_parts
+from app.api.shared_request import split_route_parts
 from app.db.audit import set_audit_context
 from app.db.engine import get_engine
 from app.db.models.asset import Asset
@@ -61,12 +62,7 @@ _DEFAULT_CONTENT_TYPE = "application/pdf"
 
 def route_exists(path: str) -> bool:
     """True when this handler owns the path, including a wrong method."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "guides"):
-        return False
-    if len(parts) in {2, 3}:
-        return True
-    return len(parts) == 4 and parts[3] == "publish"
+    return route_known_under(path, "/v1/partner/guides")
 
 
 def handle_partner_guides_request(

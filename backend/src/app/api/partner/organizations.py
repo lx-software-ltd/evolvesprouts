@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_entities_deletes import delete_admin_entity_organization
 from app.api.admin_entities_serializers import serialize_organization_summary
 from app.api.admin_organizations import (
@@ -26,7 +27,7 @@ from app.api.admin_organizations_members import (
     update_organization_member,
 )
 from app.api.admin_party_related import organization_related_serializer_kwargs
-from app.api.admin_request import parse_uuid, route_has_prefix, split_route_parts
+from app.api.admin_request import parse_uuid, split_route_parts
 from app.api.partner.token_auth import require_api_token, token_actor_sub
 from app.db.engine import get_engine
 from app.db.repositories.organization import OrganizationRepository
@@ -36,12 +37,7 @@ from app.utils import json_response, method_not_allowed, not_found
 
 def route_exists(path: str) -> bool:
     """True when this handler owns the path, including a wrong method."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "organizations"):
-        return False
-    if len(parts) in {2, 3}:
-        return True
-    return len(parts) in {4, 5} and parts[3] == "members"
+    return route_known_under(path, "/v1/partner/organizations")
 
 
 def handle_partner_organizations_request(

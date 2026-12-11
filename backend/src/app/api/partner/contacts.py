@@ -16,18 +16,19 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.access.partner_routes import route_known_under
 from app.api.admin_contact_notes import (
     create_contact_note,
     delete_contact_note,
     list_contact_notes,
     update_contact_note,
 )
-from app.api.admin_contacts_delete import delete_contact
-from app.api.admin_contacts_merge import merge_contacts_request
 from app.api.admin_contacts_mutations import (
     create_contact,
     update_contact,
 )
+from app.api.admin_contacts_delete import delete_contact
+from app.api.admin_contacts_merge import merge_contacts_request
 from app.api.admin_contacts_related import related_flags_for_contacts
 from app.api.admin_entities_helpers import (
     parse_active_filter,
@@ -37,8 +38,8 @@ from app.api.admin_entities_helpers import (
 from app.api.admin_entities_serializers import serialize_contact_summary
 from app.api.admin_request import encode_cursor, parse_cursor, parse_uuid, query_param
 from app.api.admin_validators import validate_string_length
+from app.api.shared_request import split_route_parts
 from app.api.partner.token_auth import require_api_token, token_actor_sub
-from app.api.shared_request import route_has_prefix, split_route_parts
 from app.db.engine import get_engine
 from app.db.repositories import ContactRepository
 from app.exceptions import NotFoundError
@@ -53,14 +54,7 @@ logger = get_logger(__name__)
 
 def route_exists(path: str) -> bool:
     """True when this handler owns the path, including a wrong method."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "contacts"):
-        return False
-    if len(parts) == 2:
-        return True
-    if len(parts) == 3:
-        return True
-    return len(parts) in {4, 5} and parts[3] == "notes"
+    return route_known_under(path, "/v1/partner/contacts")
 
 
 def handle_partner_contacts_request(
