@@ -1,9 +1,11 @@
 """Before-and-after access matrix.
 
-The before column is the phase-2 rule: staff follow the seed, and partner
-billing still requires billing_enabled. The after column is enforce(). The
-only accepted difference is an admin key with billing_enabled false, which
-now includes partner billing.
+The before column is the phase-2 result recorded from main: staff follow
+the seed, and partner billing still requires billing_enabled. The after
+column is enforce(). The only accepted difference is an admin key with
+billing_enabled false, which now includes partner billing. The grid covers
+an Admin person, one write for each money scope, and one non-billing read
+and write for each group.
 
 Skipped on PostgreSQL unless TEST_DATABASE_URL is set. The same assertions
 also run against SQLite so a machine without Postgres still executes them.
@@ -31,16 +33,135 @@ pytestmark = pytest.mark.access_real
 _ROUTES = (
     ("GET", "/v1/admin/assets"),
     ("POST", "/v1/admin/assets"),
+    ("GET", "/v1/admin/contacts"),
+    ("POST", "/v1/admin/contacts"),
     ("GET", "/v1/admin/billing/invoices"),
     ("POST", "/v1/admin/billing/invoices"),
+    ("POST", "/v1/admin/billing/payments"),
+    ("POST", "/v1/admin/billing/allocations"),
     ("PUT", "/v1/admin/access-scopes"),
     ("GET", "/v1/user/assets"),
+    ("GET", "/v1/partner/guides"),
     ("GET", "/v1/partner/whatsapp/conversations"),
     ("GET", "/v1/partner/meta/conversations"),
     ("POST", "/v1/partner/contacts"),
     ("GET", "/v1/partner/billing/invoices"),
     ("POST", "/v1/partner/billing/invoices"),
+    ("POST", "/v1/partner/billing/payments"),
+    ("POST", "/v1/partner/billing/allocations"),
 )
+
+# One non-billing read and write for each group, and one write for each money scope.
+_NON_BILLING = {
+    "admin-person": (("GET", "/v1/admin/contacts"), ("POST", "/v1/admin/contacts")),
+    "manager-person": (("GET", "/v1/admin/contacts"), ("POST", "/v1/admin/contacts")),
+    "instructor-person": (
+        ("GET", "/v1/admin/contacts"),
+        ("POST", "/v1/admin/contacts"),
+    ),
+    "user-person": (("GET", "/v1/admin/contacts"), ("POST", "/v1/admin/contacts")),
+    "admin-off": (("GET", "/v1/partner/guides"), ("POST", "/v1/partner/contacts")),
+    "admin-on": (("GET", "/v1/partner/guides"), ("POST", "/v1/partner/contacts")),
+    "user-key": (("GET", "/v1/partner/guides"), ("POST", "/v1/partner/contacts")),
+}
+_MONEY_WRITES = (
+    ("POST", "/v1/admin/billing/invoices"),
+    ("POST", "/v1/admin/billing/payments"),
+    ("POST", "/v1/admin/billing/allocations"),
+    ("POST", "/v1/partner/billing/invoices"),
+    ("POST", "/v1/partner/billing/payments"),
+    ("POST", "/v1/partner/billing/allocations"),
+)
+
+# Phase-2 results recorded from main: staff follow the seed, and partner
+# billing still requires billing_enabled. The only later change is an admin
+# key with billing_enabled false, which now includes partner billing.
+_BEFORE_FROM_MAIN: dict[tuple[str, str, str], bool] = {
+    ("admin-person", "GET", "/v1/admin/assets"): True,
+    ("admin-person", "POST", "/v1/admin/assets"): True,
+    ("admin-person", "GET", "/v1/admin/contacts"): True,
+    ("admin-person", "POST", "/v1/admin/contacts"): True,
+    ("admin-person", "GET", "/v1/admin/billing/invoices"): True,
+    ("admin-person", "POST", "/v1/admin/billing/invoices"): True,
+    ("admin-person", "POST", "/v1/admin/billing/payments"): True,
+    ("admin-person", "POST", "/v1/admin/billing/allocations"): True,
+    ("admin-person", "PUT", "/v1/admin/access-scopes"): True,
+    ("admin-person", "GET", "/v1/user/assets"): True,
+    ("manager-person", "GET", "/v1/admin/assets"): True,
+    ("manager-person", "POST", "/v1/admin/assets"): True,
+    ("manager-person", "GET", "/v1/admin/contacts"): True,
+    ("manager-person", "POST", "/v1/admin/contacts"): True,
+    ("manager-person", "GET", "/v1/admin/billing/invoices"): True,
+    ("manager-person", "POST", "/v1/admin/billing/invoices"): True,
+    ("manager-person", "POST", "/v1/admin/billing/payments"): True,
+    ("manager-person", "POST", "/v1/admin/billing/allocations"): True,
+    ("manager-person", "PUT", "/v1/admin/access-scopes"): False,
+    ("manager-person", "GET", "/v1/user/assets"): True,
+    ("instructor-person", "GET", "/v1/admin/assets"): True,
+    ("instructor-person", "POST", "/v1/admin/assets"): True,
+    ("instructor-person", "GET", "/v1/admin/contacts"): True,
+    ("instructor-person", "POST", "/v1/admin/contacts"): True,
+    ("instructor-person", "GET", "/v1/admin/billing/invoices"): True,
+    ("instructor-person", "POST", "/v1/admin/billing/invoices"): True,
+    ("instructor-person", "POST", "/v1/admin/billing/payments"): True,
+    ("instructor-person", "POST", "/v1/admin/billing/allocations"): True,
+    ("instructor-person", "PUT", "/v1/admin/access-scopes"): False,
+    ("instructor-person", "GET", "/v1/user/assets"): True,
+    ("user-person", "GET", "/v1/admin/assets"): True,
+    ("user-person", "POST", "/v1/admin/assets"): False,
+    ("user-person", "GET", "/v1/admin/contacts"): True,
+    ("user-person", "POST", "/v1/admin/contacts"): False,
+    ("user-person", "GET", "/v1/admin/billing/invoices"): False,
+    ("user-person", "POST", "/v1/admin/billing/invoices"): False,
+    ("user-person", "POST", "/v1/admin/billing/payments"): False,
+    ("user-person", "POST", "/v1/admin/billing/allocations"): False,
+    ("user-person", "PUT", "/v1/admin/access-scopes"): False,
+    ("user-person", "GET", "/v1/user/assets"): True,
+    ("member", "GET", "/v1/admin/assets"): False,
+    ("member", "POST", "/v1/admin/assets"): False,
+    ("member", "GET", "/v1/admin/contacts"): False,
+    ("member", "POST", "/v1/admin/contacts"): False,
+    ("member", "GET", "/v1/admin/billing/invoices"): False,
+    ("member", "POST", "/v1/admin/billing/invoices"): False,
+    ("member", "POST", "/v1/admin/billing/payments"): False,
+    ("member", "POST", "/v1/admin/billing/allocations"): False,
+    ("member", "PUT", "/v1/admin/access-scopes"): False,
+    ("member", "GET", "/v1/user/assets"): True,
+    ("anonymous", "GET", "/v1/admin/assets"): False,
+    ("anonymous", "POST", "/v1/admin/assets"): False,
+    ("anonymous", "GET", "/v1/admin/contacts"): False,
+    ("anonymous", "POST", "/v1/admin/contacts"): False,
+    ("anonymous", "GET", "/v1/admin/billing/invoices"): False,
+    ("anonymous", "POST", "/v1/admin/billing/invoices"): False,
+    ("anonymous", "POST", "/v1/admin/billing/payments"): False,
+    ("anonymous", "POST", "/v1/admin/billing/allocations"): False,
+    ("anonymous", "PUT", "/v1/admin/access-scopes"): False,
+    ("anonymous", "GET", "/v1/user/assets"): False,
+    ("admin-off", "GET", "/v1/partner/guides"): True,
+    ("admin-off", "GET", "/v1/partner/whatsapp/conversations"): True,
+    ("admin-off", "GET", "/v1/partner/meta/conversations"): True,
+    ("admin-off", "POST", "/v1/partner/contacts"): True,
+    ("admin-off", "GET", "/v1/partner/billing/invoices"): False,
+    ("admin-off", "POST", "/v1/partner/billing/invoices"): False,
+    ("admin-off", "POST", "/v1/partner/billing/payments"): False,
+    ("admin-off", "POST", "/v1/partner/billing/allocations"): False,
+    ("admin-on", "GET", "/v1/partner/guides"): True,
+    ("admin-on", "GET", "/v1/partner/whatsapp/conversations"): True,
+    ("admin-on", "GET", "/v1/partner/meta/conversations"): True,
+    ("admin-on", "POST", "/v1/partner/contacts"): True,
+    ("admin-on", "GET", "/v1/partner/billing/invoices"): True,
+    ("admin-on", "POST", "/v1/partner/billing/invoices"): True,
+    ("admin-on", "POST", "/v1/partner/billing/payments"): True,
+    ("admin-on", "POST", "/v1/partner/billing/allocations"): True,
+    ("user-key", "GET", "/v1/partner/guides"): True,
+    ("user-key", "GET", "/v1/partner/whatsapp/conversations"): True,
+    ("user-key", "GET", "/v1/partner/meta/conversations"): True,
+    ("user-key", "POST", "/v1/partner/contacts"): False,
+    ("user-key", "GET", "/v1/partner/billing/invoices"): False,
+    ("user-key", "POST", "/v1/partner/billing/invoices"): False,
+    ("user-key", "POST", "/v1/partner/billing/payments"): False,
+    ("user-key", "POST", "/v1/partner/billing/allocations"): False,
+}
 
 
 def _engine_url(url: str) -> str:
@@ -128,6 +249,7 @@ def _callers() -> tuple[tuple[str, str, str, bool], ...]:
         ("admin-person", "person", "admin", False),
         ("manager-person", "person", "manager", False),
         ("instructor-person", "person", "instructor", False),
+        ("user-person", "person", "user", False),
         ("member", "person", "", False),
         ("anonymous", "anonymous", "", False),
         ("admin-off", "key", "admin", False),
@@ -188,6 +310,7 @@ def _run_matrix(engine: Engine) -> None:
                 path,
                 billing_enabled=billing_enabled,
             )
+            assert before is _BEFORE_FROM_MAIN[(name, method, path)]
             if kind == "key":
                 event = _key(str(ids[name]), group, method, path)
                 assert stored_key_group(str(ids[name])) == group
@@ -219,7 +342,16 @@ def _run_matrix(engine: Engine) -> None:
     assert widened == [
         ("admin-off", "GET", "/v1/partner/billing/invoices"),
         ("admin-off", "POST", "/v1/partner/billing/invoices"),
+        ("admin-off", "POST", "/v1/partner/billing/payments"),
+        ("admin-off", "POST", "/v1/partner/billing/allocations"),
     ]
+    for name, pairs in _NON_BILLING.items():
+        for method, path in pairs:
+            assert (name, method, path) in _BEFORE_FROM_MAIN
+    for name in ("admin-person", "manager-person", "instructor-person"):
+        for method, path in _MONEY_WRITES:
+            if path.startswith("/v1/admin/"):
+                assert _BEFORE_FROM_MAIN[(name, method, path)] is True
     admin_key = str(ids["admin-off"])
     assert not _allowed(
         _key(admin_key, "admin", "GET", "/v1/admin/assets"), "GET", "/v1/admin/assets"
