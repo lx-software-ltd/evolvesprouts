@@ -40,7 +40,7 @@ jobs:
           REQUIRE_ASSET: "false"
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/setup-node@36da2f8a7578d0604fa94a8da30769433f35e9a0 # main 2026-12-02
         with:
           cache: npm
           working-directory: apps/public_www
