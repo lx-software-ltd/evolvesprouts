@@ -45,12 +45,24 @@ function formatWhen(value: string | null | undefined): string {
     return '—';
   }
   const trimmed = value.trim();
+  if (!trimmed) {
+    return '—';
+  }
   if (/^\d+$/.test(trimmed)) {
     const epoch = Number(trimmed);
+    if (!Number.isFinite(epoch)) {
+      return trimmed;
+    }
     const ms = trimmed.length <= 10 ? epoch * 1000 : epoch;
-    return formatDate(new Date(ms).toISOString());
+    const parsed = new Date(ms);
+    if (Number.isNaN(parsed.getTime())) {
+      return trimmed;
+    }
+    return formatDate(parsed.toISOString());
   }
-  return formatDate(trimmed);
+  // boto3/json default=str uses a space between date and time; Safari rejects that form.
+  const normalized = trimmed.length >= 19 && trimmed[10] === ' ' ? trimmed.replace(' ', 'T') : trimmed;
+  return formatDate(normalized);
 }
 
 function groupLabel(groups: readonly string[]): string {

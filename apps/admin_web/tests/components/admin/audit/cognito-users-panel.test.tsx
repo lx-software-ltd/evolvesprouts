@@ -212,4 +212,27 @@ describe('CognitoUsersPanel', () => {
       expect(mockUpdate).toHaveBeenCalledWith('ada@example.com', { enabled: false });
     });
   });
+
+  it('does not throw when last_auth_time is a non-epoch digit string', async () => {
+    mockList.mockResolvedValue({
+      items: [
+        {
+          ...sampleUser,
+          last_auth_time: '115695228857944799791',
+          created_at: '2026-01-01 00:00:00+00:00',
+        },
+      ],
+      next_cursor: null,
+    });
+    render(<CognitoUsersPanel />);
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+  });
+
+  it('shows an error banner when the users list fails', async () => {
+    mockList.mockRejectedValue(new Error('Cognito request failed'));
+    render(<CognitoUsersPanel />);
+    expect(await screen.findByText('Users')).toBeInTheDocument();
+    expect(await screen.findByText('Cognito request failed')).toBeInTheDocument();
+  });
 });
