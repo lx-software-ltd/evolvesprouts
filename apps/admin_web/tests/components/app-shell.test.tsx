@@ -90,6 +90,31 @@ describe('AppShell', () => {
     expect(onLogout).toHaveBeenCalledTimes(1);
   });
 
+  it('pins the navigation card under the header and keeps it content-sized', () => {
+    render(
+      <AppShell
+        navItems={navItems}
+        activeKey='a'
+        onLogout={vi.fn()}
+        userEmail='admin@example.com'
+      >
+        <p>Main</p>
+      </AppShell>
+    );
+
+    const aside = screen.getByRole('complementary', { name: 'Admin navigation' });
+    expect(aside).toHaveClass('admin-shell-nav-card');
+    expect(aside).not.toHaveClass('h-full', 'self-stretch', 'flex-1');
+    const pin = aside.parentElement;
+    expect(pin).toHaveClass(
+      'admin-shell-nav',
+      'lg:sticky',
+      'lg:self-start',
+      'lg:top-(--admin-shell-nav-top)',
+      'lg:max-h-[calc(100dvh-var(--admin-shell-nav-top)-1.5rem)]'
+    );
+  });
+
   it('persists desktop sidebar collapse to localStorage when toggled', async () => {
     const user = userEvent.setup();
     const onLogout = vi.fn();

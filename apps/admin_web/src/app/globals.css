@@ -9,6 +9,12 @@
 @layer base {
   :root {
     color-scheme: light;
+    /*
+     * Resting place of the desktop nav card, also used as its sticky offset.
+     * Header border + vertical padding + the logo's 60px margin box, plus the
+     * content grid's top padding, so the card stays put when the page scrolls.
+     */
+    --admin-shell-nav-top: calc(1px + 1rem + 60px + 1rem + 1.5rem);
   }
 
   body {
