@@ -76,6 +76,31 @@ def test_same_kind_waits_a_minute(monkeypatch: pytest.MonkeyPatch) -> None:
     assert calls == ["allowed", "denied", "allowed"]
 
 
+def test_unknown_partner_path_still_checks_the_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.api.partner import token_auth
+
+    reads = {"n": 0}
+    real = token_auth.stored_key_group
+
+    def counted(key_id: str) -> str:
+        reads["n"] += 1
+        return real(key_id)
+
+    monkeypatch.setattr(token_auth, "stored_key_group", counted)
+    unknown = _event("GET", key_id=_ADMIN_KEY, scope="admin") | {
+        "path": "/v1/partner/billing/nope"
+    }
+    with pytest.raises(AuthorizationError, match="not granted"):
+        require_api_token(unknown, "GET")
+    assert reads["n"] == 1
+    monkeypatch.setenv("PARTNER_TOKEN_WRITES_ENABLED", "false")
+    denied = _event("POST", key_id=_USER_KEY) | {"path": "/v1/partner/billing/nope"}
+    with pytest.raises(AuthorizationError, match="writes are disabled"):
+        require_api_token(denied, "POST")
+
+
 def test_token_gate_does_not_report(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[dict[str, Any]] = []
     monkeypatch.setenv("PARTNER_KEY_NOTIFY_FUNCTION", "notify-fn")

@@ -164,7 +164,42 @@ def test_partner_route_table_matches_the_spec() -> None:
     assert services_exists("/v1/partner/services/abc/instances")
     assert instances_exists("/v1/partner/services/abc/instances")
     assert not instances_exists("/v1/partner/services/abc")
-    assert required_scopes("/v1/partner/billing/nope", "GET") is None
+    assert required_scopes("/v1/partner/billing/nope", "GET") == ()
     admin = yaml.safe_load((root / "docs/api/admin.yaml").read_text())
     access = admin["paths"]["/v1/admin/access-scopes"]["put"]["responses"]
     assert "409" in access
+
+
+def test_sqlite_access_tables_match_migration_0094() -> None:
+    import re
+    from pathlib import Path
+
+    from sqlalchemy import text
+
+    from tests.helpers.access_db import sqlite_access_engine
+
+    root = Path(__file__).resolve().parents[2]
+    source = (root / "backend/db/alembic/versions/0094_access_scopes.py").read_text()
+
+    def columns(table: str) -> list[str]:
+        start = source.index(f'op.create_table(\n        "{table}",')
+        next_table = source.find("op.create_table(", start + 1)
+        block = source[start : next_table if next_table != -1 else len(source)]
+        return re.findall(r'sa\.Column\(\s*"([^"]+)"', block)
+
+    engine = sqlite_access_engine()
+    with engine.connect() as connection:
+        grants = connection.execute(
+            text("PRAGMA table_info(access_group_scopes)")
+        ).all()
+        revision = connection.execute(
+            text("PRAGMA table_info(access_grid_revision)")
+        ).all()
+        version = connection.execute(
+            text("SELECT version FROM access_grid_revision WHERE id = 1")
+        ).scalar()
+    assert [row[1] for row in grants] == columns("access_group_scopes")
+    assert {row[1] for row in grants if row[5]} == {"group_name", "scope_key"}
+    assert [row[1] for row in revision] == columns("access_grid_revision")
+    assert version == 1
+    engine.dispose()
