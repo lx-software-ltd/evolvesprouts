@@ -197,67 +197,87 @@ export function AppShell({
             : 'lg:grid-cols-[220px_minmax(0,1fr)]'
         )}
       >
-        <aside
-          aria-label='Admin navigation'
+        <div
           className={clsx(
-            isMobileMenuOpen ? 'block' : 'hidden',
-            'rounded-xl border border-slate-200 bg-white p-3 lg:block',
-            isDesktopNavCollapsed && 'lg:flex lg:flex-col lg:items-center lg:p-2'
+            'admin-shell-nav lg:sticky lg:top-(--admin-shell-nav-top) lg:z-20 lg:max-h-[calc(100dvh-var(--admin-shell-nav-top)-1.5rem)] lg:self-start lg:flex lg:flex-col',
+            isMobileMenuOpen ? 'flex flex-col' : 'hidden'
           )}
         >
-          {userEmail ? (
-            <div className='mb-3 border-b border-slate-200 pb-3 lg:hidden'>
-              <p className='text-sm text-slate-700'>{userEmail}</p>
-              {formattedLastLoginTime ? (
-                <p className='mt-1 text-xs text-slate-500'>Last login: {formattedLastLoginTime}</p>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div
+          <aside
+            aria-label='Admin navigation'
             className={clsx(
-              'mb-3 hidden w-full flex-col items-center gap-1 border-b border-slate-200 pb-3',
-              isDesktopNavCollapsed ? 'lg:flex' : 'lg:hidden'
+              'admin-shell-nav-card rounded-xl border border-slate-200 bg-white p-3 lg:min-h-0 lg:overflow-y-auto',
+              isDesktopNavCollapsed && 'lg:flex lg:flex-col lg:items-center lg:p-2'
             )}
           >
-            <button
-              type='button'
-              onClick={() => {
-                setDesktopNavCollapsed(false);
-              }}
-              className='inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100'
-              aria-label='Expand navigation panel'
-            >
-              <ArrowRightIcon className='h-4 w-4' />
-            </button>
-          </div>
+            {userEmail ? (
+              <div className='mb-3 border-b border-slate-200 pb-3 lg:hidden'>
+                <p className='text-sm text-slate-700'>{userEmail}</p>
+                {formattedLastLoginTime ? (
+                  <p className='mt-1 text-xs text-slate-500'>Last login: {formattedLastLoginTime}</p>
+                ) : null}
+              </div>
+            ) : null}
 
-          <nav
-            id='admin-primary-nav'
-            className={clsx(isDesktopNavCollapsed && 'lg:hidden')}
-          >
-            {leadingNavItems && leadingNavItems.length > 0 ? (
-              <>
+            <div
+              className={clsx(
+                'hidden w-full flex-col items-center gap-1',
+                isDesktopNavCollapsed ? 'lg:flex' : 'lg:hidden'
+              )}
+            >
+              <button
+                type='button'
+                onClick={() => {
+                  setDesktopNavCollapsed(false);
+                }}
+                className='inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100'
+                aria-label='Expand navigation panel'
+              >
+                <ArrowRightIcon className='h-4 w-4' />
+              </button>
+            </div>
+
+            <nav
+              id='admin-primary-nav'
+              className={clsx(isDesktopNavCollapsed && 'lg:hidden')}
+            >
+              {leadingNavItems && leadingNavItems.length > 0 ? (
+                <>
+                  <div className='space-y-1'>
+                    {leadingNavItems.map((item) => (
+                      <SidebarNavLink
+                        key={item.key}
+                        item={item}
+                        activeKey={activeKey}
+                        onNavigate={() => {
+                          setIsMobileMenuOpen(false);
+                        }}
+                        onIntent={onNavItemIntent}
+                      />
+                    ))}
+                  </div>
+                  <div
+                    className='mt-3 border-t border-slate-200'
+                    data-testid='leading-nav-divider'
+                    role='separator'
+                    aria-orientation='horizontal'
+                  />
+                  <div className='space-y-1 pt-3'>
+                    {navItems.map((item) => (
+                      <SidebarNavLink
+                        key={item.key}
+                        item={item}
+                        activeKey={activeKey}
+                        onNavigate={() => {
+                          setIsMobileMenuOpen(false);
+                        }}
+                        onIntent={onNavItemIntent}
+                      />
+                    ))}
+                  </div>
+                </>
+              ) : (
                 <div className='space-y-1'>
-                  {leadingNavItems.map((item) => (
-                    <SidebarNavLink
-                      key={item.key}
-                      item={item}
-                      activeKey={activeKey}
-                      onNavigate={() => {
-                        setIsMobileMenuOpen(false);
-                      }}
-                      onIntent={onNavItemIntent}
-                    />
-                  ))}
-                </div>
-                <div
-                  className='mt-3 border-t border-slate-200'
-                  data-testid='leading-nav-divider'
-                  role='separator'
-                  aria-orientation='horizontal'
-                />
-                <div className='space-y-1 pt-3'>
                   {navItems.map((item) => (
                     <SidebarNavLink
                       key={item.key}
@@ -270,56 +290,42 @@ export function AppShell({
                     />
                   ))}
                 </div>
-              </>
-            ) : (
-              <div className='space-y-1'>
-                {navItems.map((item) => (
-                  <SidebarNavLink
-                    key={item.key}
-                    item={item}
-                    activeKey={activeKey}
-                    onNavigate={() => {
-                      setIsMobileMenuOpen(false);
-                    }}
-                    onIntent={onNavItemIntent}
-                  />
-                ))}
-              </div>
-            )}
-          </nav>
+              )}
+            </nav>
 
-          <div
-            className={clsx(
-              'mt-3 hidden border-t border-slate-200 pt-3 lg:block',
-              isDesktopNavCollapsed && 'lg:hidden'
-            )}
-          >
-            <button
-              type='button'
-              onClick={() => {
-                setDesktopNavCollapsed(true);
-              }}
-              className='inline-flex w-full items-center justify-center rounded-md border border-slate-300 px-2 py-2 text-slate-700 hover:bg-slate-100'
-              aria-label='Collapse navigation panel'
+            <div
+              className={clsx(
+                'mt-3 hidden border-t border-slate-200 pt-3 lg:block',
+                isDesktopNavCollapsed && 'lg:hidden'
+              )}
             >
-              <ArrowRightIcon className='h-4 w-4 rotate-180' />
-            </button>
-          </div>
+              <button
+                type='button'
+                onClick={() => {
+                  setDesktopNavCollapsed(true);
+                }}
+                className='inline-flex w-full items-center justify-center rounded-md border border-slate-300 px-2 py-2 text-slate-700 hover:bg-slate-100'
+                aria-label='Collapse navigation panel'
+              >
+                <ArrowRightIcon className='h-4 w-4 rotate-180' />
+              </button>
+            </div>
 
-          <div className='mt-3 border-t border-slate-200 pt-3 lg:hidden'>
-            <Button
-              type='button'
-              variant='outline'
-              className='w-full'
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                onLogout();
-              }}
-            >
-              Sign out
-            </Button>
-          </div>
-        </aside>
+            <div className='mt-3 border-t border-slate-200 pt-3 lg:hidden'>
+              <Button
+                type='button'
+                variant='outline'
+                className='w-full'
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onLogout();
+                }}
+              >
+                Sign out
+              </Button>
+            </div>
+          </aside>
+        </div>
 
         <main id='main-content' className='min-w-0'>
           {children}
