@@ -48,6 +48,17 @@ from app.utils import json_response, method_not_allowed, not_found
 _INVOICE_ACTIONS = frozenset({"pdf", "issue", "void", "email"})
 
 
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    parts = split_route_parts(path)
+    if not route_has_prefix(parts, "partner", "billing") or len(parts) < 3:
+        return False
+    return any(
+        _method_allowed(parts, method) is not None
+        for method in ("GET", "POST", "PUT", "PATCH", "DELETE")
+    )
+
+
 def handle_partner_billing_request(
     event: Mapping[str, Any],
     method: str,
@@ -55,7 +66,7 @@ def handle_partner_billing_request(
 ) -> dict[str, Any]:
     """Handle /v1/partner/billing routes."""
     parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "billing"):
+    if not route_exists(path):
         return not_found(event)
 
     token = require_api_token(event, method)

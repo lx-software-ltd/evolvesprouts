@@ -11,7 +11,7 @@ from app.api.partner.key_notify import _reported_at, report_partner_outcome
 from app.api.partner.token_auth import require_api_token
 from app.exceptions import AuthenticationError, AuthorizationError
 
-pytestmark = pytest.mark.seed_grants
+pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
 
 _USER_KEY = "00000000-0000-4000-8000-000000000001"
 _ADMIN_KEY = "00000000-0000-4000-8000-000000000002"

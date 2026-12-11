@@ -27,17 +27,25 @@ from app.exceptions import NotFoundError
 from app.utils import json_response, method_not_allowed, not_found
 
 
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    parts = split_route_parts(path)
+    if not route_has_prefix(parts, "partner", "locations"):
+        return False
+    return len(parts) in {2, 3}
+
+
 def handle_partner_locations_request(
     event: Mapping[str, Any],
     method: str,
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/public/locations routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "locations"):
+    if not route_exists(path):
         return not_found(event)
 
     require_api_token(event, method)
+    parts = split_route_parts(path)
 
     if len(parts) == 3 and parts[2] == "geocode":
         if method == "POST":

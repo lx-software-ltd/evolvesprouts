@@ -16,7 +16,7 @@ from app.exceptions import (
     ValidationError,
 )
 
-pytestmark = pytest.mark.seed_grants
+pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
 
 
 def _token_event(

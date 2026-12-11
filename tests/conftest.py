@@ -30,11 +30,11 @@ def pytest_configure(config: pytest.Config) -> None:
     )
     config.addinivalue_line(
         "markers",
-        "access_real: use stored types and the database, not the seed fixture",
+        "access_real: re-read the stored key and types from the database",
     )
     config.addinivalue_line(
         "markers",
-        "seed_grants: partner handler test; the shared fixture still re-reads the key",
+        "seed_grants: seed an api_keys row so the access_real re-read can run",
     )
 
 
@@ -43,6 +43,8 @@ def _production_access(request: pytest.FixtureRequest) -> bool:
     node_path = str(getattr(request.node, "path", request.fspath)).replace("\\", "/")
     if "/tests/integration/" in f"/{node_path}":
         return True
+    if request.node.get_closest_marker("seed_grants"):
+        return False
     if request.node.get_closest_marker("access_fail_closed"):
         return True
     return bool(request.node.get_closest_marker("access_real"))

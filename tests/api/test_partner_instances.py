@@ -9,7 +9,7 @@ from app.api.partner import instances as pinstances
 from app.api.partner import services as pservices
 from app.exceptions import AuthorizationError
 
-pytestmark = pytest.mark.seed_grants
+pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
 
 
 def _token_event(

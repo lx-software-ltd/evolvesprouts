@@ -32,17 +32,27 @@ from app.exceptions import NotFoundError
 from app.utils import json_response, method_not_allowed, not_found
 
 
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    parts = split_route_parts(path)
+    if not route_has_prefix(parts, "partner", "families"):
+        return False
+    if len(parts) in {2, 3}:
+        return True
+    return len(parts) in {4, 5} and parts[3] == "members"
+
+
 def handle_partner_families_request(
     event: Mapping[str, Any],
     method: str,
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/public/families routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "families"):
+    if not route_exists(path):
         return not_found(event)
 
     token = require_api_token(event, method)
+    parts = split_route_parts(path)
     actor_sub = token_actor_sub(token)
 
     if len(parts) == 2:

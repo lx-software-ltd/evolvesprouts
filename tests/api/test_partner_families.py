@@ -8,7 +8,7 @@ import pytest
 from app.api.partner import families as pfamilies
 from app.exceptions import AuthenticationError, AuthorizationError, NotFoundError
 
-pytestmark = pytest.mark.seed_grants
+pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
 
 
 def _token_event(

@@ -11,7 +11,7 @@ import pytest
 
 from app.api.admin import lambda_handler
 
-pytestmark = pytest.mark.seed_grants
+pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
 
 _PARTNER_YAML = Path(__file__).resolve().parents[1] / "docs" / "api" / "partner.yaml"
 _METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")

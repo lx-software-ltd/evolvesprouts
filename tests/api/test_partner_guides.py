@@ -17,7 +17,7 @@ from botocore.exceptions import ClientError
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 
-pytestmark = pytest.mark.seed_grants
+pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
 
 
 def _event(

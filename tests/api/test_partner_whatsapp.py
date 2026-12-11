@@ -12,7 +12,7 @@ from app.api.partner import whatsapp_conversations as pwa
 from app.db.models.enums import WhatsAppMessageDirection
 from app.exceptions import AuthenticationError, AuthorizationError
 
-pytestmark = pytest.mark.seed_grants
+pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
 
 
 def _token_event(
@@ -49,6 +49,21 @@ def test_public_whatsapp_requires_token(api_gateway_event: Any) -> None:
         pwa.handle_partner_whatsapp_request(
             event, "GET", "/v1/partner/whatsapp/conversations"
         )
+
+
+def test_unknown_whatsapp_subroute_is_404_before_the_scope_check(
+    api_gateway_event: Any,
+) -> None:
+    event = _token_event(
+        api_gateway_event,
+        "/v1/partner/whatsapp/nope",
+        scope="user",
+        method="POST",
+    )
+    response = pwa.handle_partner_whatsapp_request(
+        event, "POST", "/v1/partner/whatsapp/nope"
+    )
+    assert response["statusCode"] == 404
 
 
 def test_public_whatsapp_user_cannot_write(api_gateway_event: Any) -> None:

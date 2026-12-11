@@ -12,7 +12,25 @@ from app.api.partner import billing as partner_billing
 from app.api.partner import billing_idempotency
 from app.utils import json_response
 
-pytestmark = pytest.mark.seed_grants
+pytestmark = [pytest.mark.access_real, pytest.mark.seed_grants]
+
+
+def test_unknown_billing_subroute_is_404_before_the_scope_check(
+    api_gateway_event: Any,
+) -> None:
+    event = api_gateway_event(
+        method="POST",
+        path="/v1/partner/billing/invoices/abc/nope",
+        authorizer_context={
+            "apiKeyId": str(uuid4()),
+            "scope": "user",
+            "userSub": "api-key:test",
+        },
+    )
+    response = partner_billing.handle_partner_billing_request(
+        event, "POST", "/v1/partner/billing/invoices/abc/nope"
+    )
+    assert response["statusCode"] == 404
 
 
 def _event(

@@ -59,17 +59,27 @@ _ALLOWED_CONTENT_TYPES = frozenset(
 _DEFAULT_CONTENT_TYPE = "application/pdf"
 
 
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    parts = split_route_parts(path)
+    if not route_has_prefix(parts, "partner", "guides"):
+        return False
+    if len(parts) in {2, 3}:
+        return True
+    return len(parts) == 4 and parts[3] == "publish"
+
+
 def handle_partner_guides_request(
     event: Mapping[str, Any],
     method: str,
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/partner/guides routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "guides"):
+    if not route_exists(path):
         return not_found(event)
 
     token = require_api_token(event, method)
+    parts = split_route_parts(path)
     actor = token_actor_sub(token)
     if len(parts) == 2:
         if method == "GET":

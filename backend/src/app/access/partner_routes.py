@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import re
+from collections.abc import Callable
 
 PARTNER_ROUTE_TEMPLATES: tuple[str, ...] = (
     "/v1/partner/whatsapp/conversations",
@@ -48,20 +48,40 @@ PARTNER_ROUTE_TEMPLATES: tuple[str, ...] = (
 )
 
 
-def _compile(template: str) -> re.Pattern[str]:
-    parts: list[str] = []
-    for segment in template.strip("/").split("/"):
-        if segment.startswith("{") and segment.endswith("}"):
-            parts.append(r"[^/]+")
-        else:
-            parts.append(re.escape(segment))
-    return re.compile("^/" + "/".join(parts) + "$")
-
-
-_PATTERNS = tuple(_compile(template) for template in PARTNER_ROUTE_TEMPLATES)
-
-
 def partner_route_known(path: str) -> bool:
-    """True when path is a partner route in the API spec, ignoring a trailing slash."""
+    """True when a partner handler owns the path, ignoring a trailing slash.
+
+    Each handler exposes ``route_exists``. The scope check uses that answer
+    so an unknown sub-route is 404 before a grant is read.
+    """
     normalized = path.rstrip("/") or "/"
-    return any(pattern.match(normalized) for pattern in _PATTERNS)
+    return any(exists(normalized) for exists in _handler_route_checks())
+
+
+def _handler_route_checks() -> tuple[Callable[[str], bool], ...]:
+    """Import handlers lazily. They import token auth, which imports this module."""
+    from app.api.partner.billing import route_exists as billing_exists
+    from app.api.partner.contacts import route_exists as contacts_exists
+    from app.api.partner.families import route_exists as families_exists
+    from app.api.partner.geographic_areas import route_exists as areas_exists
+    from app.api.partner.guides import route_exists as guides_exists
+    from app.api.partner.instances import route_exists as instances_exists
+    from app.api.partner.locations import route_exists as locations_exists
+    from app.api.partner.meta_conversations import route_exists as meta_exists
+    from app.api.partner.organizations import route_exists as organizations_exists
+    from app.api.partner.services import route_exists as services_exists
+    from app.api.partner.whatsapp_conversations import route_exists as whatsapp_exists
+
+    return (
+        billing_exists,
+        contacts_exists,
+        families_exists,
+        areas_exists,
+        guides_exists,
+        instances_exists,
+        locations_exists,
+        meta_exists,
+        organizations_exists,
+        services_exists,
+        whatsapp_exists,
+    )

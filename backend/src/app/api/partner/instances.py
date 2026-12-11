@@ -22,6 +22,17 @@ from app.api.admin_service_instances import (
 from app.utils import method_not_allowed, not_found
 
 
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    parts = split_route_parts(path)
+    return (
+        len(parts) in {4, 5}
+        and parts[0] == "partner"
+        and parts[1] == "services"
+        and parts[3] == "instances"
+    )
+
+
 def handle_partner_service_instances_request(
     event: Mapping[str, Any],
     method: str,

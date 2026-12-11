@@ -21,8 +21,21 @@ from app.api.admin_services import (
     update_service,
 )
 from app.api.partner.instances import handle_partner_service_instances_request
+from app.api.partner.instances import route_exists as instances_route_exists
 from app.api.partner.token_auth import require_api_token, token_actor_sub
 from app.utils import method_not_allowed, not_found
+
+
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    parts = split_route_parts(path)
+    if not route_has_prefix(parts, "partner", "services"):
+        return False
+    if len(parts) == 2:
+        return True
+    if len(parts) == 3:
+        return True
+    return instances_route_exists(path)
 
 
 def handle_partner_services_request(
@@ -31,11 +44,11 @@ def handle_partner_services_request(
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/public/services routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "services"):
+    if not route_exists(path):
         return not_found(event)
 
     token = require_api_token(event, method)
+    parts = split_route_parts(path)
     actor_sub = token_actor_sub(token)
 
     if len(parts) == 2:

@@ -33,17 +33,27 @@ _ANONYMOUS_DISPLAY_NAME = "WhatsApp contact"
 _FALLBACK_NAME_RE = re.compile(r"^WhatsApp\s+\d{4}$", re.IGNORECASE)
 
 
+def route_exists(path: str) -> bool:
+    """True when this handler owns the path, including a wrong method."""
+    parts = split_route_parts(path)
+    if not route_has_prefix(parts, "partner", "whatsapp"):
+        return False
+    if len(parts) == 3 and parts[2] == "conversations":
+        return True
+    return len(parts) == 5 and parts[2] == "conversations" and parts[4] == "messages"
+
+
 def handle_partner_whatsapp_request(
     event: Mapping[str, Any],
     method: str,
     path: str,
 ) -> dict[str, Any]:
     """Handle /v1/public/whatsapp routes."""
-    parts = split_route_parts(path)
-    if not route_has_prefix(parts, "partner", "whatsapp"):
+    if not route_exists(path):
         return not_found(event)
 
     require_api_token(event, method)
+    parts = split_route_parts(path)
 
     if len(parts) == 3 and parts[2] == "conversations":
         if method != "GET":

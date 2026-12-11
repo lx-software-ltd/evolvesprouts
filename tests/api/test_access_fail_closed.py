@@ -134,6 +134,19 @@ def test_partner_route_table_matches_the_spec() -> None:
     document = yaml.safe_load((root / "docs/api/partner.yaml").read_text())
     spec_paths = {path for path in document["paths"] if path.startswith("/v1/partner/")}
     assert spec_paths == set(PARTNER_ROUTE_TEMPLATES)
+    for template in PARTNER_ROUTE_TEMPLATES:
+        sample = (
+            template.replace("{note_id}", "note")
+            .replace("{member_id}", "member")
+            .replace("{instance_id}", "instance")
+            .replace("{id}", "abc")
+        )
+        assert partner_route_known(sample), template
     assert partner_route_known("/v1/partner/billing/invoices")
     assert not partner_route_known("/v1/partner/billing/nope")
+    assert not partner_route_known("/v1/partner/whatsapp/nope")
+    assert not partner_route_known("/v1/partner/billing/invoices/abc/nope")
     assert required_scopes("/v1/partner/billing/nope", "GET") is None
+    admin = yaml.safe_load((root / "docs/api/admin.yaml").read_text())
+    access = admin["paths"]["/v1/admin/access-scopes"]["put"]["responses"]
+    assert "409" in access
