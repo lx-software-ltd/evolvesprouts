@@ -2058,6 +2058,7 @@ export class ApiStack extends cdk.Stack {
         CORS_ALLOWED_ORIGINS: corsAllowedOrigins.join(","),
         ASSETS_BUCKET_NAME: assetsBucket.bucketName,
         ASSET_PRESIGN_TTL_SECONDS: "900",
+        ASSET_DOWNLOAD_LINK_EXPIRY_DAYS: "9999",
         ASSET_DOWNLOAD_CLOUDFRONT_DOMAIN:
           assetDownloadCustomDomainName.valueAsString,
         ASSET_SHARE_LINK_BASE_URL:
