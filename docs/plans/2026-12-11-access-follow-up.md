@@ -33,4 +33,15 @@ Revert the commits. Unknown partner paths go back to each handler's own path gra
 
 ## Open questions
 
-The request on 11 December 2026 asked to apply these review fixes, including the 503 when a group rollback fails. That message is the instruction for this edit. It is not a GitHub review approval, and this pull request still has no approving review.
+The request on 11 December 2026 asked to apply these review fixes, including the 503 when a group rollback fails. A later message the same day asked to close the findings on 62bb06481 and 97b03b381. Those messages are the instruction for this edit. They are not a GitHub review approval, and this pull request still has no approving review.
+
+## Further findings
+
+- Put `ASSET_DOWNLOAD_LINK_EXPIRY_DAYS` back on the admin Lambda. `INSTRUCTOR_GROUP` and the authorizer `ALLOWED_GROUPS` stay as they are.
+- Reuse grant rows and key rows inside one invocation. Clear that cache at the start of the admin handler and after a grid save. Do not keep a process-wide grant cache.
+- An unknown partner path is an empty scope tuple, so the scope check denies it. `require_api_token` still re-reads the key, applies the read-only rule, and honours the write kill switch. The gate still returns 404 before that check.
+- Group replace adds and removes only admin, manager, and instructor. A federated group is left in place.
+- A failed rollback log line starts with `access_integrity` and still returns 503.
+- Leaving `/audit` through an in-app link asks before discarding unsaved permission edits.
+- Flutter CI does not retry a hash mismatch.
+- The SQLite stand-in includes the access-grid revision table and the grant primary key, and a test compares those columns with migration 0094. The `DATABASE_URL` test engine is created once per process. It does not call `get_engine()`, because that forces SSL and the CI Postgres does not speak it.
