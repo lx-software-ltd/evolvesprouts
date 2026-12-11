@@ -41,7 +41,7 @@
     "test:ci": "npm run validate:content && npm run test:coverage && npm run audit:assets && node --test scripts/smoke-staging.test.mjs"
   },
   "dependencies": {
-    "@stripe/react-stripe-js": "^7.1.0",
+    "@stripe/react-stripe-js": "^8.0.0",
     "@stripe/stripe-js": "^10.5.0",
     "next": "^16.5.0",
     "qrcode": "^1.5.4",
