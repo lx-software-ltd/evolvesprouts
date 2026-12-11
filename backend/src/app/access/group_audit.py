@@ -52,8 +52,5 @@ def record_group_change(
                     "group_change_rollback_failed %s",
                     type(rollback_error).__name__,
                 )
-                raise ServiceUnavailable(
-                    "Could not record the group change and could not restore "
-                    "the previous groups"
-                ) from exc
+                raise
         raise ServiceUnavailable("Could not record the group change") from exc

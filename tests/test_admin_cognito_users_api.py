@@ -547,8 +547,9 @@ def test_group_audit_failure_restores_every_previous_staff_group(
     assert added.count("manager") == 1
 
 
-def test_failed_rollback_still_reports_the_audit_failure(
+def test_failed_rollback_logs_and_reraises(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     from app.access.group_audit import record_group_change
     from sqlalchemy.exc import SQLAlchemyError
@@ -580,7 +581,7 @@ def test_failed_rollback_still_reports_the_audit_failure(
     def revert() -> None:
         raise AwsProxyError("ServiceException", "down")
 
-    with pytest.raises(ServiceUnavailable, match="could not restore"):
+    with caplog.at_level("WARNING"), pytest.raises(AwsProxyError, match="down"):
         record_group_change(
             actor_sub="actor",
             target_sub="target",
@@ -589,6 +590,7 @@ def test_failed_rollback_still_reports_the_audit_failure(
             request_id="req",
             revert=revert,
         )
+    assert "group_change_rollback_failed" in caplog.text
 
 
 def test_cannot_remove_own_staff_group(
