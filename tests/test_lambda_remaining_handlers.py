@@ -201,93 +201,113 @@ def test_ses_template_manager_delete_skips_template_removal(monkeypatch: Any) ->
     assert sent == ["SUCCESS"]
 
 
-def test_ses_template_manager_create_upserts_templates(monkeypatch: Any) -> None:
-    handler = _load_lambda_module(
-        "ses_template_manager/handler.py",
-        "test_ses_template_manager_create",
-    )
-    sent: list[str] = []
+def _ses_template_manager(monkeypatch: Any, module_name: str) -> tuple[Any, Any, list]:
+    handler = _load_lambda_module("ses_template_manager/handler.py", module_name)
     client = MagicMock()
-    client.create_template.side_effect = [
-        {"ResponseMetadata": {"HTTPStatusCode": 200}},
-        handler.ClientError(
-            {"Error": {"Code": "AlreadyExists", "Message": "exists"}},
-            "CreateTemplate",
+    sent: list[tuple[str, str | None]] = []
+    monkeypatch.setattr(handler, "get_ses_client", lambda: client)
+    monkeypatch.setattr(
+        handler,
+        "send_cfn_response",
+        lambda _event, _context, status, _data, _physical_id, reason=None: sent.append(
+            (status, reason)
         ),
+    )
+    monkeypatch.setattr(handler.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(
+        handler,
+        "contact_templates",
+        lambda: [
+            {
+                "TemplateName": name,
+                "SubjectPart": "Subject",
+                "HtmlPart": "<p>Hi</p>",
+                "TextPart": "Hi",
+            }
+            for name in ("contact-one", "contact-two")
+        ],
+    )
+    for loader in (
+        "media_templates",
+        "booking_templates",
+        "intro_call_templates",
+        "invoice_templates",
+    ):
+        monkeypatch.setattr(handler, loader, lambda: [])
+    return handler, client, sent
+
+
+def _ses_error(handler: Any, code: str, operation: str) -> Exception:
+    return handler.ClientError({"Error": {"Code": code, "Message": code}}, operation)
+
+
+class _Context:
+    def __init__(self, remaining_ms: int) -> None:
+        self._remaining_ms = remaining_ms
+
+    def get_remaining_time_in_millis(self) -> int:
+        return self._remaining_ms
+
+
+def test_ses_template_manager_updates_existing_templates(monkeypatch: Any) -> None:
+    handler, client, sent = _ses_template_manager(monkeypatch, "ses_tm_update")
+
+    result = handler.lambda_handler({"RequestType": "Update"}, None)
+
+    assert result["Data"]["templates"] == "contact-one,contact-two"
+    assert sent == [("SUCCESS", None)]
+    assert client.update_template.call_count == 2
+    client.create_template.assert_not_called()
+
+
+def test_ses_template_manager_creates_a_missing_template(monkeypatch: Any) -> None:
+    handler, client, sent = _ses_template_manager(monkeypatch, "ses_tm_create")
+    client.update_template.side_effect = [
+        _ses_error(handler, "TemplateDoesNotExist", "UpdateTemplate"),
+        {},
     ]
 
-    monkeypatch.setattr(handler, "get_ses_client", lambda: client)
-    monkeypatch.setattr(
-        handler,
-        "send_cfn_response",
-        lambda _event, _context, status, _data, _physical_id, _reason=None: sent.append(
-            status
-        ),
-    )
-    monkeypatch.setattr(
-        handler,
-        "contact_templates",
-        lambda: [
-            {
-                "TemplateName": "contact-one",
-                "SubjectPart": "Subject",
-                "HtmlPart": "<p>Hi</p>",
-                "TextPart": "Hi",
-            }
-        ],
-    )
-    monkeypatch.setattr(handler, "media_templates", lambda: [])
-    monkeypatch.setattr(handler, "booking_templates", lambda: [])
-    monkeypatch.setattr(handler, "intro_call_templates", lambda: [])
-    monkeypatch.setattr(handler, "invoice_templates", lambda: [])
+    handler.lambda_handler({"RequestType": "Create"}, None)
 
-    result = handler.lambda_handler({"RequestType": "Create"}, None)
-
-    assert result["Data"]["templates"] == "contact-one"
-    assert sent == ["SUCCESS"]
+    assert sent == [("SUCCESS", None)]
     client.create_template.assert_called_once()
-    client.update_template.assert_not_called()
+    created = client.create_template.call_args.kwargs["Template"]
+    assert created["TemplateName"] == "contact-one"
 
 
-def test_ses_template_manager_create_updates_existing_template(
-    monkeypatch: Any,
-) -> None:
-    handler = _load_lambda_module(
-        "ses_template_manager/handler.py",
-        "test_ses_template_manager_update",
-    )
-    client = MagicMock()
-    client.create_template.side_effect = handler.ClientError(
-        {"Error": {"Code": "AlreadyExists", "Message": "exists"}},
-        "CreateTemplate",
-    )
-
-    monkeypatch.setattr(handler, "get_ses_client", lambda: client)
-    monkeypatch.setattr(
-        handler,
-        "send_cfn_response",
-        lambda *_args, **_kwargs: None,
-    )
-    monkeypatch.setattr(
-        handler,
-        "contact_templates",
-        lambda: [
-            {
-                "TemplateName": "contact-one",
-                "SubjectPart": "Subject",
-                "HtmlPart": "<p>Hi</p>",
-                "TextPart": "Hi",
-            }
-        ],
-    )
-    monkeypatch.setattr(handler, "media_templates", lambda: [])
-    monkeypatch.setattr(handler, "booking_templates", lambda: [])
-    monkeypatch.setattr(handler, "intro_call_templates", lambda: [])
-    monkeypatch.setattr(handler, "invoice_templates", lambda: [])
+def test_ses_template_manager_retries_a_throttled_call(monkeypatch: Any) -> None:
+    handler, client, sent = _ses_template_manager(monkeypatch, "ses_tm_throttle")
+    client.update_template.side_effect = [
+        _ses_error(handler, "Throttling", "UpdateTemplate"),
+        {},
+        {},
+    ]
 
     handler.lambda_handler({"RequestType": "Update"}, None)
 
-    client.update_template.assert_called_once()
+    assert sent == [("SUCCESS", None)]
+    assert client.update_template.call_count == 3
+
+
+def test_ses_template_manager_fails_on_a_permanent_error(monkeypatch: Any) -> None:
+    handler, client, sent = _ses_template_manager(monkeypatch, "ses_tm_permanent")
+    client.update_template.side_effect = _ses_error(
+        handler, "InvalidTemplate", "UpdateTemplate"
+    )
+
+    handler.lambda_handler({"RequestType": "Update"}, None)
+
+    assert sent == [("FAILED", "SES template manager failed")]
+    assert client.update_template.call_count == 1
+
+
+def test_ses_template_manager_answers_before_the_timeout(monkeypatch: Any) -> None:
+    handler, client, sent = _ses_template_manager(monkeypatch, "ses_tm_deadline")
+
+    handler.lambda_handler({"RequestType": "Update"}, _Context(remaining_ms=5_000))
+
+    assert sent == [("FAILED", "SES template manager failed")]
+    client.update_template.assert_not_called()
 
 
 def test_pre_signup_auto_confirms_user() -> None:
