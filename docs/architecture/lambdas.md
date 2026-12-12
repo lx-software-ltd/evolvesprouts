@@ -500,6 +500,11 @@ their primary responsibilities.
   from the resolved instance `service_type` when present, with generic “Service” fallback
   in the label column; title is the booking title). `{{service_row_label}}` remains in
   merge data as the course title for backward compatibility with older template revisions.
+- SES calls: each template is updated, and created only when SES reports
+  `TemplateDoesNotExist`. Calls are spaced about one second apart because SES
+  throttles template writes. A throttled call is retried with backoff. The
+  handler answers CloudFormation with `FAILED` when less than 15 seconds of its
+  timeout remain, so the stack never waits an hour for a response.
 - VPC: **No**
 - Permissions: SES `CreateTemplate`, `UpdateTemplate`, `DeleteTemplate`, `GetTemplate`
 
