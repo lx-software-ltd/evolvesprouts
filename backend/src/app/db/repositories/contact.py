@@ -21,7 +21,7 @@ from app.db.models.enums import (
     MailchimpSyncStatus,
     RelationshipType,
 )
-from app.db.repositories.base import BaseRepository
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 from app.utils.validators import instagram_handle_for_storage
 
 _SOURCE_PRIORITY: dict[ContactSource, int] = {
@@ -68,7 +68,6 @@ def _should_replace_source(existing: ContactSource, incoming: ContactSource) -> 
 
 def _phone_search_predicates(query: str) -> list:
     """Build OR conditions for phone search (region + national columns)."""
-    from app.db.repositories.organization import _escape_like_pattern
     from app.utils.phone import (
         default_phone_region,
         strip_phone_search_term,
@@ -88,7 +87,7 @@ def _phone_search_predicates(query: str) -> list:
         intl = try_parse_international_digit_string(body)
         if intl is not None:
             r, nsn = intl
-            escaped_nsn = _escape_like_pattern(nsn)
+            escaped_nsn = escape_like_pattern(nsn)
             prefix_pat = f"{escaped_nsn}%"
             sub_pat = f"%{escaped_nsn}%"
             preds.append(
@@ -100,7 +99,7 @@ def _phone_search_predicates(query: str) -> list:
                     ),
                 )
             )
-        escaped_body = _escape_like_pattern(body)
+        escaped_body = escape_like_pattern(body)
         preds.append(
             Contact.phone_national_number.ilike(f"%{escaped_body}%", escape="\\"),
         )
@@ -133,7 +132,7 @@ def _phone_search_predicates(query: str) -> list:
                 )
             )
 
-    escaped = _escape_like_pattern(digits_only if digits_only else normalized)
+    escaped = escape_like_pattern(digits_only if digits_only else normalized)
     preds.append(
         Contact.phone_national_number.ilike(f"%{escaped}%", escape="\\"),
     )
@@ -248,8 +247,6 @@ class ContactRepository(BaseRepository[Contact]):
         contact_type: ContactType | None = None,
     ) -> list[Contact]:
         """List contacts with optional text search and active (non-archived) filter."""
-        from app.db.repositories.organization import _escape_like_pattern
-
         statement = select(Contact).options(
             selectinload(Contact.contact_tags).selectinload(ContactTag.tag),
             selectinload(Contact.family_members)
@@ -276,7 +273,7 @@ class ContactRepository(BaseRepository[Contact]):
                 )
             )
         if query:
-            escaped = _escape_like_pattern(query.strip())
+            escaped = escape_like_pattern(query.strip())
             pattern = f"%{escaped}%"
             phone_preds = _phone_search_predicates(query.strip())
             text_preds = [
@@ -309,10 +306,8 @@ class ContactRepository(BaseRepository[Contact]):
         active: bool | None = True,
     ) -> list[Contact]:
         """Lightweight contact search for admin pickers (label fields only)."""
-        from app.db.repositories.organization import _escape_like_pattern
-
         statement = select(Contact)
-        escaped = _escape_like_pattern(query.strip())
+        escaped = escape_like_pattern(query.strip())
         pattern = f"%{escaped}%"
         phone_preds = _phone_search_predicates(query.strip())
         text_preds = [
@@ -343,11 +338,9 @@ class ContactRepository(BaseRepository[Contact]):
         active: bool | None = None,
         contact_type: ContactType | None = None,
     ) -> int:
-        from app.db.repositories.organization import _escape_like_pattern
-
         statement = select(func.count(Contact.id))
         if query:
-            escaped = _escape_like_pattern(query.strip())
+            escaped = escape_like_pattern(query.strip())
             pattern = f"%{escaped}%"
             phone_preds = _phone_search_predicates(query.strip())
             text_preds = [

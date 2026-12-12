@@ -6,6 +6,7 @@ Green work does not need a file here. Summarise it in the pull request.
 
 | File | What it covers |
 | --- | --- |
+| [`2026-12-12-shared-like-escape.md`](2026-12-12-shared-like-escape.md) | One LIKE escape helper for the nine identical repository copies |
 | [`2026-12-12-remove-unused-code.md`](2026-12-12-remove-unused-code.md) | Remove unused helpers, repository methods, and placeholder sections |
 | [`2026-12-12-collapsed-nav-in-tab-strip.md`](2026-12-12-collapsed-nav-in-tab-strip.md) | Move the collapsed-nav expand control into the page tab row |
 | [`2026-12-11-admin-sidebar-sticky.md`](2026-12-11-admin-sidebar-sticky.md) | Pin the admin navigation card and end it at the collapse control |

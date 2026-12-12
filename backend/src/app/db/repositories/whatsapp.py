@@ -13,12 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.db.models.enums import WhatsAppMessageDirection
 from app.db.models.whatsapp import WhatsAppConversation, WhatsAppMessage
-from app.db.repositories.base import BaseRepository
-
-
-def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE wildcards so user input is matched literally."""
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 
 
 def _apply_conversation_contact_scope(
@@ -180,7 +175,7 @@ class WhatsAppRepository(BaseRepository[WhatsAppConversation]):
     ) -> Any:
         if not search:
             return statement
-        pattern = f"%{_escape_like_pattern(search.strip())}%"
+        pattern = f"%{escape_like_pattern(search.strip())}%"
         clauses = [WhatsAppConversation.profile_name.ilike(pattern, escape="\\")]
         if search_wa_id:
             clauses.append(WhatsAppConversation.wa_id.ilike(pattern, escape="\\"))

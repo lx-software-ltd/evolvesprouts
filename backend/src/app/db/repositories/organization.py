@@ -13,12 +13,7 @@ from sqlalchemy.orm import Session, raiseload, selectinload
 from app.db.models import Location, Organization, RelationshipType
 from app.db.models.organization import OrganizationMember
 from app.db.models.tag import OrganizationTag
-from app.db.repositories.base import BaseRepository
-
-
-def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE pattern special characters."""
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 
 
 def _normalize_vendor_match_name(parsed_vendor_name: str) -> str:
@@ -204,7 +199,7 @@ class OrganizationRepository(BaseRepository[Organization]):
                     )
                 )
         if query:
-            escaped = _escape_like_pattern(query.strip())
+            escaped = escape_like_pattern(query.strip())
             pattern = f"%{escaped}%"
             statement = statement.where(Organization.name.ilike(pattern, escape="\\"))
         if active is True:
@@ -234,7 +229,7 @@ class OrganizationRepository(BaseRepository[Organization]):
         statement = select(func.count(Organization.id))
         statement = _apply_relationship_filter(statement, relationship_types)
         if query:
-            escaped = _escape_like_pattern(query.strip())
+            escaped = escape_like_pattern(query.strip())
             pattern = f"%{escaped}%"
             statement = statement.where(Organization.name.ilike(pattern, escape="\\"))
         if active is True:
@@ -327,7 +322,7 @@ class OrganizationRepository(BaseRepository[Organization]):
         if _should_skip_vendor_fuzzy_match(normalized):
             return None
 
-        escaped = _escape_like_pattern(normalized)
+        escaped = escape_like_pattern(normalized)
         pattern = f"%{escaped}%"
         fuzzy_stmt = (
             select(Organization)

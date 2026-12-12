@@ -12,12 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import exists
 
 from app.db.models import Family, Location, Organization, RelationshipType
-from app.db.repositories.base import BaseRepository
-
-
-def _escape_ilike_pattern(term: str) -> str:
-    """Escape ILIKE wildcards so user input is matched literally."""
-    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 
 
 class LocationRepository(BaseRepository[Location]):
@@ -43,7 +38,7 @@ class LocationRepository(BaseRepository[Location]):
         if area_id is not None:
             query = query.where(Location.area_id == area_id)
         if search and search.strip():
-            pattern = f"%{_escape_ilike_pattern(search.strip())}%"
+            pattern = f"%{escape_like_pattern(search.strip())}%"
             name_match = Location.name.isnot(None) & Location.name.ilike(
                 pattern, escape="\\"
             )
@@ -67,7 +62,7 @@ class LocationRepository(BaseRepository[Location]):
         if area_id is not None:
             query = query.where(Location.area_id == area_id)
         if search and search.strip():
-            pattern = f"%{_escape_ilike_pattern(search.strip())}%"
+            pattern = f"%{escape_like_pattern(search.strip())}%"
             name_match = Location.name.isnot(None) & Location.name.ilike(
                 pattern, escape="\\"
             )

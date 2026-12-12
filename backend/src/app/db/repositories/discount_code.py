@@ -9,12 +9,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import DiscountCode
-from app.db.repositories.base import BaseRepository
-
-
-def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE pattern special characters."""
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 
 
 class DiscountCodeRepository(BaseRepository[DiscountCode]):
@@ -54,7 +49,7 @@ class DiscountCodeRepository(BaseRepository[DiscountCode]):
         elif scope == "instance":
             statement = statement.where(DiscountCode.instance_id.is_not(None))
         if search:
-            escaped = _escape_like_pattern(search.strip())
+            escaped = escape_like_pattern(search.strip())
             pattern = f"%{escaped}%"
             statement = statement.where(
                 or_(
@@ -106,7 +101,7 @@ class DiscountCodeRepository(BaseRepository[DiscountCode]):
         elif scope == "instance":
             statement = statement.where(DiscountCode.instance_id.is_not(None))
         if search:
-            escaped = _escape_like_pattern(search.strip())
+            escaped = escape_like_pattern(search.strip())
             pattern = f"%{escaped}%"
             statement = statement.where(
                 or_(
