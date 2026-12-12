@@ -2,6 +2,12 @@
 
 import { clsx } from 'clsx';
 
+import {
+  ExpandNavigationButton,
+  useShellNavCollapse,
+  useShellNavLayoutEffect,
+} from '@/components/shell-nav-collapse';
+
 export interface AdminTabItem<T extends string = string> {
   key: T;
   label: string;
@@ -12,6 +18,11 @@ export interface AdminTabStripProps<T extends string> {
   activeKey: T;
   onChange: (key: T) => void;
   'aria-label'?: string;
+  /**
+   * Page-level strips host the collapsed-navigation control. Nested strips
+   * (a filter inside a card) leave that control on the page frame.
+   */
+  hostNavToggle?: boolean;
 }
 
 /**
@@ -25,13 +36,29 @@ export function AdminTabStrip<T extends string>({
   activeKey,
   onChange,
   'aria-label': ariaLabel,
+  hostNavToggle = true,
 }: AdminTabStripProps<T>) {
+  const nav = useShellNavCollapse();
+  const showNavToggle = hostNavToggle && nav.collapsed;
+  useShellNavLayoutEffect(() => {
+    if (!showNavToggle) {
+      return;
+    }
+    nav.claim();
+    return () => {
+      nav.release();
+    };
+  }, [showNavToggle, nav.claim, nav.release]);
+
   return (
     <div
       className='grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 sm:inline-flex sm:flex-wrap'
       role='group'
       aria-label={ariaLabel ?? 'Section views'}
     >
+      {showNavToggle ? (
+        <ExpandNavigationButton className='mr-3 hidden lg:inline-flex' />
+      ) : null}
       {items.map((item) => {
         const isActive = activeKey === item.key;
         return (
