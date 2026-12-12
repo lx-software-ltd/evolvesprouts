@@ -10,7 +10,7 @@ This change will replace the nine identical repository copies of the LIKE escape
 ## Non-goals
 
 - Do not change `customer_invoice._ilike_pattern`. It returns the escape character as well as the pattern.
-- Do not share the Meta and WhatsApp signature checks. That stays for a paired review.
+- Do not share the Meta and WhatsApp signature checks in this change. That work is `2026-12-12-shared-meta-hub-signature.md`.
 - Do not change query shape, escape characters, or seed data.
 
 ## Files

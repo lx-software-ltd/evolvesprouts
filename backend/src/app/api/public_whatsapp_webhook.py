@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import hmac
 import json
 import os
-from typing import Any
 from collections.abc import Mapping
+from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.api.meta_hub_signature import is_hub_signature_valid, raw_body_bytes
 from app.db.audit import WEBHOOK_WHATSAPP_AUDIT_USER_ID, set_audit_context
 from app.db.engine import get_engine
 from app.services.whatsapp_ingest import ingest_webhook_payload
@@ -26,8 +25,6 @@ _VERIFY_TOKEN_ENV_NAME = (  # nosec B105
     "WHATSAPP_WEBHOOK_VERIFY_TOKEN"
 )
 _APP_SECRET_ENV_NAME = "META_APP_SECRET"  # nosec B105
-_SIGNATURE_HEADER = "x-hub-signature-256"
-_SIGNATURE_PREFIX = "sha256="
 
 
 def handle_whatsapp_webhook(
@@ -49,8 +46,8 @@ def handle_whatsapp_webhook(
             event=event,
         )
 
-    raw_body = _raw_body_bytes(event)
-    if not _is_signature_valid(event, raw_body=raw_body, app_secret=app_secret):
+    raw_body = raw_body_bytes(event)
+    if not is_hub_signature_valid(event, raw_body=raw_body, app_secret=app_secret):
         logger.warning("Rejected WhatsApp webhook due to invalid signature")
         return json_response(401, {"error": "Unauthorized"}, event=event)
 
@@ -116,42 +113,3 @@ def _handle_verification(event: Mapping[str, Any]) -> dict[str, Any]:
         },
         "body": challenge,
     }
-
-
-def _raw_body_bytes(event: Mapping[str, Any]) -> bytes:
-    raw_body = event.get("body")
-    if raw_body is None:
-        return b""
-    if event.get("isBase64Encoded"):
-        try:
-            return base64.b64decode(raw_body)
-        except (ValueError, TypeError):
-            return b""
-    if isinstance(raw_body, bytes):
-        return raw_body
-    return str(raw_body).encode("utf-8")
-
-
-def _is_signature_valid(
-    event: Mapping[str, Any],
-    *,
-    raw_body: bytes,
-    app_secret: str,
-) -> bool:
-    headers = event.get("headers") or {}
-    provided = ""
-    for name, value in headers.items():
-        if isinstance(name, str) and name.lower() == _SIGNATURE_HEADER:
-            provided = str(value or "")
-            break
-    if not provided.startswith(_SIGNATURE_PREFIX):
-        return False
-    expected = hmac.new(
-        app_secret.encode("utf-8"),
-        raw_body,
-        hashlib.sha256,
-    ).hexdigest()
-    received = provided[len(_SIGNATURE_PREFIX) :]
-    if len(received) != len(expected):
-        return False
-    return hmac.compare_digest(received, expected)
