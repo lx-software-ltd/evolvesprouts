@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# Build the debug APK. Maven Central answers 429 from shared CI egress, and
-# Flutter retries that failure after 100ms, which is still inside the limit.
-# Wait longer between whole builds when the log shows status code 429.
+# Shell for the debug APK step. The workflow command stays
+# `flutter build apk --debug`; this wrapper only adds a wait when Maven
+# Central answers 429. Flutter's own retry is 100ms, which is still inside
+# the limit. Argument 1, when GitHub Actions passes it, is that command.
 set -euo pipefail
 
 max_attempts="${ANDROID_APK_ATTEMPTS:-3}"
 log="${ANDROID_APK_LOG:-/tmp/android-apk-build.log}"
 sleep_cmd="${ANDROID_APK_SLEEP:-sleep}"
+command_file="${1:-}"
 
 attempt=1
 while true; do
   set +e
-  flutter build apk --debug 2>&1 | tee "$log"
+  if [ -n "$command_file" ]; then
+    bash --noprofile --norc -e -o pipefail "$command_file" 2>&1 | tee "$log"
+  else
+    flutter build apk --debug 2>&1 | tee "$log"
+  fi
   status="${PIPESTATUS[0]}"
   set -e
   if [ "$status" -eq 0 ]; then

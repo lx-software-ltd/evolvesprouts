@@ -57,4 +57,14 @@ set -e
 test "$status" = "1"
 test "$(cat "$tmp/count")" = "3"
 
+cat >"$tmp/build-step.sh" <<'EOF'
+#!/usr/bin/env bash
+exec flutter build apk --debug
+EOF
+chmod +x "$tmp/build-step.sh"
+export FLUTTER_STUB_MODE=fail-then-ok
+rm -f "$tmp/count"
+"$script" "$tmp/build-step.sh"
+test "$(cat "$tmp/count")" = "2"
+
 echo "build-android-apk retry checks passed"
