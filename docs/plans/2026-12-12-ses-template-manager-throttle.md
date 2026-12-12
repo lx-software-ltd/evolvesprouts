@@ -1,6 +1,6 @@
 # Plan: SES template manager survives throttling
 
-**Status**: Ready
+**Status**: Done
 **Zone**: yellow
 
 ## Goal

@@ -229,27 +229,27 @@ API Gateway (evolvesprouts-api)
   ├─▶ /health ──────────────▶ HealthCheckFunction (VPC)
   │
   ├─▶ /v1/admin/* ──────────▶ AdminFunction (VPC)
-  │     Authorization: AdminGroupAuthorizer (Cognito admin group)
+  │     Authorization: AdminGroupAuthorizer (admin, manager, or instructor)
   │
   ├─▶ /v1/user/* ───────────▶ AdminFunction (VPC)
   │     Authorization: UserAuthorizer (any Cognito JWT)
   │
-  ├─▶ /v1/assets/public/* ──▶ AdminFunction (VPC)
-  │     Authorization: DeviceAttestationAuthorizer + API Key
+  ├─▶ /v1/partner/* ────────▶ AdminFunction (VPC)
+  │     Authorization: API token authorizer
   │
-  ├─▶ /v1/assets/free/request ─▶ AdminFunction (VPC) ──▶ SNS ──▶ SQS ──▶ MediaProcessor
-  │     Authorization: API Key + Turnstile
+  ├─▶ /v1/webhooks/{mailchimp,whatsapp,meta} ▶ AdminFunction (VPC)
+  │     Authorization: None (provider secret in the handler)
   │
-  ├─▶ /v1/calendar/public ─▶ AdminFunction (VPC)
-  │
-  ├─▶ /v1/mailchimp/webhook ▶ AdminFunction (VPC)
-  │     Authorization: None (Mailchimp callback)
+  ├─▶ /v1/assets/share/{token} and /v1/assets/email-download/{token}
+  │     Authorization: API key injected by CloudFront
   │
   └─▶ /v1/public/* ────────────▶ AdminFunction (VPC)
-       Authorization: API Key (via CloudFront origin header)
+       Authorization: API key (via CloudFront origin header),
+       plus device attestation on /v1/public/assets downloads
        Routes: /v1/public/calendar, /v1/public/discounts/validate,
-               /v1/public/reservations, /v1/public/reservations/payment-intent,
-               /v1/public/contact-us
+               /v1/public/reservations, /v1/public/contact-us,
+               /v1/public/assets, /v1/public/assets/free/request,
+               /v1/public/forms, /v1/public/polls
 ```
 
 ### API Gateway configuration
@@ -561,7 +561,7 @@ promote-public-www.yml (manual trigger)
 |---|---|---|
 | `www.evolvesprouts.com` | Public website (production) | `PublicWwwDomainName` |
 | `www-staging.evolvesprouts.com` | Public website (staging) | `PublicWwwStagingDomainName` |
-| `api.evolvesprouts.com` | API Gateway (`/prod`) | `ApiCustomDomainName` |
+| `api.evolvesprouts.com` | API Gateway (domain root, no `/prod` path) | `ApiCustomDomainName` |
 | `admin.evolvesprouts.com` | Admin console | `AdminWebDomainName` |
 | `media.evolvesprouts.com` | Asset downloads | `AssetDownloadCustomDomainName` |
 | `auth.evolvesprouts.com` | Cognito hosted UI | `CognitoCustomDomainName` |

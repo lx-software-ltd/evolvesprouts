@@ -122,9 +122,9 @@ The backend stack also requires Mailchimp/media lead parameters:
 - `MailchimpApiSecretArn`
 - `MailchimpListId`
 - `MailchimpServerPrefix`
-- `MailchimpWebhookSecret` (query `token` on `/v1/mailchimp/webhook`; after
+- `MailchimpWebhookSecret` (query `token` on `/v1/webhooks/mailchimp`; after
   `ApiCustomDomainName` changes, update the Mailchimp audience webhook to
-  `{api-origin}/v1/mailchimp/webhook?token=...` — see
+  `{api-origin}/v1/webhooks/mailchimp?token=...` — see
   `docs/deployment/backend.md`)
 - `MetaAppSecret`
 - `WhatsappWebhookVerifyToken`

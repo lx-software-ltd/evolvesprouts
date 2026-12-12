@@ -84,10 +84,14 @@ drops the old polymorphic tables, renames `crm_notes` → `notes`, and adds null
 - OpenAPI contracts live under `docs/api/` and are the single source
   of truth for all API endpoint details (paths, methods, parameters,
   request/response schemas, authentication requirements).
-- Currently wired API Gateway contract: [`docs/api/admin.yaml`](../api/admin.yaml).
-- Public endpoint contract: [`docs/api/public.yaml`](../api/public.yaml).
-- API client generation is handled via generalized scripts in
-  `scripts/codegen/`.
+- Admin and user contract: [`docs/api/admin.yaml`](../api/admin.yaml).
+- Public website contract: [`docs/api/public.yaml`](../api/public.yaml).
+- Partner token contract: [`docs/api/partner.yaml`](../api/partner.yaml).
+- Provider callback contract: [`docs/api/webhooks.yaml`](../api/webhooks.yaml).
+- The admin and public web apps generate types with `openapi-typescript`
+  (`generate:admin-api-types` and `generate:public-api-types`).
+  `scripts/codegen/openapi_codegen.sh` is the OpenAPI Generator wrapper and
+  is not what those apps run.
 - **Do not duplicate endpoint details in architecture docs.** Always
   link to the OpenAPI specs instead.
 
@@ -1017,7 +1021,7 @@ When `paid_at` transitions (``None`` ↔ timestamp) on an issued invoice that al
 ## WhatsApp Cloud API webhooks on Admin Lambda
 
 **Decision:** Ingest Meta WhatsApp Cloud API webhooks on the existing
-`EvolvesproutsAdminFunction` at public `GET`/`POST /v1/whatsapp/webhook`,
+`EvolvesproutsAdminFunction` at public `GET`/`POST /v1/webhooks/whatsapp`,
 the same pattern as Mailchimp. Do **not** add a dedicated WhatsApp Lambda.
 Verify `GET` with `WHATSAPP_WEBHOOK_VERIFY_TOKEN` and `POST` with HMAC
 `X-Hub-Signature-256` using `META_APP_SECRET`. Persist inbound `messages`
@@ -1083,11 +1087,11 @@ tokens from Audit → API keys and set the key's group there.
 ## Messenger and Instagram webhooks on Admin Lambda
 
 **Decision:** Ingest Meta Messenger and Instagram Direct webhooks on the
-existing `EvolvesproutsAdminFunction` at public `GET`/`POST /v1/meta/webhook`.
+existing `EvolvesproutsAdminFunction` at public `GET`/`POST /v1/webhooks/meta`.
 Reuse `META_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN` from the same
 Meta app. Dispatch on `object`: `page` is Messenger (`facebook`),
 `instagram` is Instagram Direct. Skip `whatsapp_business_account` (that
-traffic stays on `/v1/whatsapp/webhook`). Read Direct messages from
+traffic stays on `/v1/webhooks/whatsapp`). Read Direct messages from
 `entry.messaging`, `entry.standby`, and `entry.changes`. Live Instagram
 Login and Page deliveries use `entry.messaging`. The App Dashboard test
 button and some subscriptions use `changes`. The event is `value`

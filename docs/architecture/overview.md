@@ -65,19 +65,16 @@ Flutter Mobile / Next.js Admin
   production assets.
 - Deploys to staging first, then promotes immutable release artifacts to
   production.
-- Placeholder public routes (currently `/privacy`, `/terms`, and
-  `/services/workshops`) remain reachable for users but are marked
-  `noindex,follow` in page metadata and excluded from sitemap entries.
+- Placeholder public routes are `/services` and `/services/workshops`.
+  They stay reachable and are marked `noindex,follow`, and they are left
+  out of the sitemap. `/privacy` and `/terms` are real pages and are indexed.
 
 ### Backend
-- API Gateway currently exposes REST endpoints for:
-  - `GET /health`
-  - asset/admin routes under `/v1/admin/assets/*`,
-    `/v1/user/assets/*`, and `/v1/assets/public/*`
-- For route inventory and authentication requirements, see:
-  - [`docs/api/admin.yaml`](../api/admin.yaml) — currently wired routes
-  - [`docs/api/public.yaml`](../api/public.yaml) — public endpoint contract
-    (public asset routes plus public_www-consumed `/api/*` routes)
+- Route inventory and authentication requirements live in the OpenAPI specs:
+  - [`docs/api/admin.yaml`](../api/admin.yaml) — admin and user routes
+  - [`docs/api/public.yaml`](../api/public.yaml) — public website routes
+  - [`docs/api/partner.yaml`](../api/partner.yaml) — hashed API-token routes
+  - [`docs/api/webhooks.yaml`](../api/webhooks.yaml) — Mailchimp, WhatsApp, and Meta callbacks at `/v1/webhooks/{provider}`
 - Lambda functions in `backend/lambda/` call into shared code in
   `backend/src/app`.
 - See [`docs/architecture/lambdas.md`](lambdas.md) for a full function inventory.
@@ -127,7 +124,7 @@ See [`docs/architecture/database-schema.md`](database-schema.md) for full table 
 ## CI/CD
 
 - GitHub Actions with OIDC for AWS access.
-- Deploy workflows for mobile, admin web, backend, public website, and iOS.
+- Deploy workflows for mobile, admin web, backend, public website, training, and iOS.
 - CDK bootstrap workflow for initial environment setup.
 - Lockfile checks for Flutter, Node, and iOS.
 - Public website promotion workflow with immutable artifact promotion
@@ -151,6 +148,9 @@ pull requests for dependency updates:
 | npm | `/backend/infrastructure` | CDK and TypeScript dependencies |
 | pip | `/backend` | Python Lambda dependencies |
 | pub | `/apps/evolvesprouts_app` | Flutter/Dart dependencies |
+| npm | `/apps/admin_web` | Admin console dependencies |
+| npm | `/apps/public_www` | Public website dependencies |
+| npm | `/apps/training` | Training site dependencies |
 
 **Configuration:**
 - Weekly updates (Mondays) to reduce PR noise.

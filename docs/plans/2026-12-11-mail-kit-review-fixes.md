@@ -1,6 +1,6 @@
 # Plan: Mail kit review fixes
 
-**Status**: Ready
+**Status**: Done
 **Zone**: yellow, plus two named red edits the owner asked for: `DEPLOYMENT_STAGE` on the sign-in Lambda in `backend/infrastructure/lib/api-stack.ts`, and a boolean return from `send_invoice_email` in `backend/src/app/services/customer_billing.py`.
 
 ## Goal

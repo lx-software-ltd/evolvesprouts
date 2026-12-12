@@ -7,6 +7,13 @@ Green work does not need a file here. Summarise it in the pull request.
 | File | What it covers |
 | --- | --- |
 | [`2026-12-12-shared-meta-hub-signature.md`](2026-12-12-shared-meta-hub-signature.md) | One X-Hub-Signature-256 check for the Meta and WhatsApp webhooks |
+| [`2026-12-12-ses-template-manager-throttle.md`](2026-12-12-ses-template-manager-throttle.md) | SES template manager retries throttled writes |
+| [`2026-12-11-mail-kit-review-fixes.md`](2026-12-11-mail-kit-review-fixes.md) | Review fixes for the Evolve Sprouts mail kit |
+| [`2026-12-11-mail-kit-evolvesprouts.md`](2026-12-11-mail-kit-evolvesprouts.md) | Send Evolve Sprouts mail through the mail kit |
+| [`2026-12-11-audit-users-table-load.md`](2026-12-11-audit-users-table-load.md) | Audit Users table accepts Cognito timestamps |
+| [`2026-12-11-access-follow-up.md`](2026-12-11-access-follow-up.md) | Access matrix and partner-route follow-up |
+| [`2026-12-10-permissions-card.md`](2026-12-10-permissions-card.md) | Permissions grid in the users card |
+| [`2026-12-08-partner-key-use-mail.md`](2026-12-08-partner-key-use-mail.md) | Report partner API-key use by mail |
 | [`2026-12-12-shared-like-escape.md`](2026-12-12-shared-like-escape.md) | One LIKE escape helper for the nine identical repository copies |
 | [`2026-12-12-remove-unused-code.md`](2026-12-12-remove-unused-code.md) | Remove unused helpers, repository methods, and placeholder sections |
 | [`2026-12-12-collapsed-nav-in-tab-strip.md`](2026-12-12-collapsed-nav-in-tab-strip.md) | Move the collapsed-nav expand control into the page tab row |

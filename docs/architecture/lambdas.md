@@ -36,11 +36,10 @@ their primary responsibilities.
 ### Admin API
 - Function: EvolvesproutsAdminFunction
 - Handler: backend/lambda/admin/handler.py
-- Custom domain: the `/prod` base path is included in API Gateway `path`.
-  Routing strips one leading segment when it equals `requestContext.stage`,
-  so handlers still match `/v1/...`. The access log keeps that original path
-  as `gateway_path` and records `domainName`. Share links use the stage when
-  `requestContext.path` does not already include it.
+- Custom domain: `ApiCustomDomainUrl` is the origin only. The domain maps
+  at the root, so the path has no `/prod` segment. The execute-api hostname
+  does not accept calls. The access log records `domainName` and
+  `gateway_path`.
 - Trigger: API Gateway — currently wired for
   `/v1/assets/free/request`, `/v1/reservations`,
   `/v1/reservations/payment-intent`,
@@ -68,18 +67,18 @@ their primary responsibilities.
   respondents may answer and optional `questionOptions` for answer validation; stored at DynamoDB
   sort key `CONTROL`; default is all off; same contract as `/v1/public/polls/{poll_slug}/control`),
   `/v1/admin/geographic-areas`,
-  `/v1/mailchimp/webhook` (GET/POST; Mailchimp audience callback URL must track
-  `ApiCustomDomainUrl`, which includes `/prod`, so the
-  callback is `{output}/v1/mailchimp/webhook` — see `docs/deployment/backend.md`;
+  `/v1/webhooks/mailchimp` (GET/POST; Mailchimp audience callback URL must track
+  `ApiCustomDomainUrl`, which is the origin only, so the
+  callback is `{output}/v1/webhooks/mailchimp` — see `docs/deployment/backend.md`;
   inactivity alarm `{resourcePrefix}-mailchimp-webhook-inactivity-alarm`),
-  `/v1/whatsapp/webhook` (GET handshake + POST inbound/echo/`history` messages;
-  HMAC `X-Hub-Signature-256` via `META_APP_SECRET`; verify token
+  `/v1/webhooks/whatsapp` (GET handshake + POST inbound/echo/`history` messages;
+  HMAC `X-Hub-Signature-256` via `app.api.meta_hub_signature` and `META_APP_SECRET`; verify token
   `WHATSAPP_WEBHOOK_VERIFY_TOKEN`; persists conversations and creates
   WhatsApp CRM contacts/leads except history/export backfills which skip new
   leads; live webhooks move an open lead to `contacted` on the first outbound
   message and to `engaged` after three inbound messages on that thread; sets
   audit actor `webhook:whatsapp`),
-  `/v1/meta/webhook` (GET handshake + POST Messenger/Instagram inbound and
+  `/v1/webhooks/meta` (GET handshake + POST Messenger/Instagram inbound and
   `is_echo` messages from `entry.messaging`, `entry.standby`, and
   `entry.changes` with `field: messages` or `message_echoes`, including
   events nested under `value.messaging` (Page echoes are outbound even
@@ -437,14 +436,14 @@ their primary responsibilities.
   updates on `/v1/admin/assets/{id}`, media lead capture with Turnstile
   verification (via `AwsApiProxyFunction`) and SNS event publishing on
   `/v1/assets/free/request`, Mailchimp webhook ingestion and contact sync-status
-  reconciliation on `/v1/mailchimp/webhook`, native public contact-us on
+  reconciliation on `/v1/webhooks/mailchimp`, native public contact-us on
   `/v1/contact-us` (Turnstile + Aurora contact upsert; sales lead for
   `contact_inquiry`, `community_newsletter`, and `event_notification` reuses
   or reopens the contact's existing lead, otherwise creates one; post-success
   SES + Mailchimp + recaps via `run_contact_us_post_success`),
-  WhatsApp Cloud API webhook ingestion on `/v1/whatsapp/webhook`
+  WhatsApp Cloud API webhook ingestion on `/v1/webhooks/whatsapp`
   (including coexistence `history` chunks when Meta sends them),
-  Messenger and Instagram webhook ingestion on `/v1/meta/webhook`,
+  Messenger and Instagram webhook ingestion on `/v1/webhooks/meta`,
   admin inbox import enqueue on `/v1/admin/meta/import-jobs` and
   `/v1/admin/whatsapp/import-jobs` (SQS `evolvesprouts-inbox-import-queue`;
   resolved by queue name so the admin Lambda env dict stays under 4 KB),

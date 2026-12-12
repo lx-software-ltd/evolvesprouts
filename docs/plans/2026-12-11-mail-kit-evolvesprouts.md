@@ -1,6 +1,6 @@
 # Plan: Mail kit phase 5 (Evolve Sprouts)
 
-**Status**: Ready
+**Status**: Done
 **Zone**: yellow. `customer_billing.py` is red. This plan edits it only to name the catalogue id, to record a send only when SES accepts it, and to remove the receipt mail that has no caller.
 
 ## Goal

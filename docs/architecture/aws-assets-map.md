@@ -31,7 +31,7 @@ Stack outputs:
 - `TrainingDistributionDomain`
 - `TrainingLoggingBucketName`
 
-Training CloudFront mirrors public WWW `/api/*` API proxy behaviors (`TrainingApiBaseUrl`, `TrainingMediaRequestApiBaseUrl`) for upcoming poll integrations. Shared CloudFront Function sources live in `backend/infrastructure/lib/cloudfront-www-proxy-functions.ts` (see `docs/architecture/security.md`). S3 bucket prefixes: `evolvesprouts-training` and `evolvesprouts-training-logs` (each under 63 characters with account and region suffixes).
+Training CloudFront mirrors public WWW `/api/*` API proxy behaviors (`TrainingApiBaseUrl`, `TrainingMediaRequestApiBaseUrl`) for form and poll calls. Shared CloudFront Function sources live in `backend/infrastructure/lib/cloudfront-www-proxy-functions.ts` (see `docs/architecture/security.md`). S3 bucket prefixes: `evolvesprouts-training` and `evolvesprouts-training-logs` (each under 63 characters with account and region suffixes).
 
 Deploy app artifacts with the training workflow after `cd apps/training && npm run build`. The workflow uses `s3-cloudfront-deploy` with `profile: next-export`.
 
@@ -534,8 +534,9 @@ and [`docs/api/admin.yaml`](../api/admin.yaml).
 | `/v1/admin/leads/analytics` | GET | Admin Group | `EvolvesproutsAdminFunction` | Funnel analytics and KPI summary |
 | `/v1/admin/leads/{id}` | GET, PATCH | Admin Group | `EvolvesproutsAdminFunction` | Lead detail/stage+assignee updates |
 | `/v1/admin/leads/{id}/notes` | POST | Admin Group | `EvolvesproutsAdminFunction` | Immutable note append |
-| `/v1/whatsapp/webhook` | GET, POST | None (HMAC + verify token) | `EvolvesproutsAdminFunction` | Meta WhatsApp Cloud API webhook; inbound + coexistence echoes |
-| `/v1/meta/webhook` | GET, POST | None (HMAC + verify token) | `EvolvesproutsAdminFunction` | Messenger and Instagram webhook; inbound + `is_echo` |
+| `/v1/webhooks/mailchimp` | GET, POST | None (shared `token` query secret) | `EvolvesproutsAdminFunction` | Mailchimp audience callback |
+| `/v1/webhooks/whatsapp` | GET, POST | None (HMAC + verify token) | `EvolvesproutsAdminFunction` | Meta WhatsApp Cloud API webhook; inbound + coexistence echoes |
+| `/v1/webhooks/meta` | GET, POST | None (HMAC + verify token) | `EvolvesproutsAdminFunction` | Messenger and Instagram webhook; inbound + `is_echo` |
 | `/v1/admin/whatsapp/conversations` | GET | Admin Group | `EvolvesproutsAdminFunction` | Paginated captured WhatsApp threads |
 | `/v1/admin/whatsapp/conversations/{id}/messages` | GET | Admin Group | `EvolvesproutsAdminFunction` | Messages for one thread |
 | `/v1/admin/whatsapp/import-jobs` | GET, POST | Admin Group | `EvolvesproutsAdminFunction` | Queue/list WhatsApp export import jobs |

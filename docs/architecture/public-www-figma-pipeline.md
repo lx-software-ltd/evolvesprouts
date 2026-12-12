@@ -75,19 +75,21 @@ apps/public_www/
 │   ├── app/
 │   │   ├── [locale]/
 │   │   │   ├── layout.tsx        # Locale layout (lang/dir)
-│   │   │   └── page.tsx          # Page composition
+│   │   │   └── page.tsx          # Renders HomePage
 │   │   ├── globals.css
 │   │   ├── layout.tsx            # Root layout
 │   │   └── page.tsx              # Root redirect to /en
 │   ├── components/sections/      # Section components (hand-edited)
 │   │   ├── navbar.tsx
 │   │   ├── hero-banner.tsx
-│   │   ├── my-best-auntie-overview.tsx
-│   │   ├── resources.tsx
-│   │   ├── course-highlights.tsx
-│   │   ├── testimonials.tsx
-│   │   ├── sprouts-squad-community.tsx
+│   │   ├── free-intro-session.tsx
+│   │   ├── real-talk.tsx
+│   │   ├── about-us-intro.tsx
+│   │   ├── services.tsx
+│   │   ├── testimonials-featured.tsx
 │   │   └── footer.tsx
+│   ├── components/pages/
+│   │   └── homepage.tsx          # Home page composition
 │   └── content/                  # i18n content (hand-edited)
 │       ├── en.json
 │       ├── zh-CN.json
@@ -120,7 +122,7 @@ apps/public_www/
 | `figma:specs` | Extract design specs for cloud agents |
 | `figma:studio-sync` | pull → tokenize → build |
 | `figma:full-sync` | pull → tokenize → build → scaffold → specs |
-| `build` | build:studio → next build |
+| `build` | Validate content and token fallbacks, build tokens, `next build`, then landing-page manifest, script deferral, and CSP |
 
 ## Token extraction
 
@@ -174,27 +176,23 @@ To add a new section:
 1. Add a key in all three JSON files
 2. Export a type from `src/content/index.ts`
 3. Create a component in `src/components/sections/`
-4. Add it to the page in `src/app/[locale]/page.tsx`
+4. Add it to the page that should show it. The home page is `src/components/pages/homepage.tsx`. `src/app/[locale]/page.tsx` renders that component.
 
 ## Page composition
 
-Pages are composed in `src/app/[locale]/page.tsx` by importing and
-arranging section components:
+The home route in `src/app/[locale]/page.tsx` renders `HomePage` from
+`src/components/pages/homepage.tsx`. Arrange sections there:
 
 ```tsx
-import { Navbar } from '@/components/sections/navbar';
 import { HeroBanner } from '@/components/sections/hero-banner';
+import { PageLayout } from '@/components/shared/page-layout';
 
-export default async function HomePage({ params }) {
-  const content = getContent(locale);
+export function HomePage({ content }) {
   return (
-    <>
-      <Navbar content={content.navbar} />
-      <main>
-        <HeroBanner content={content.hero} />
-        {/* Add, remove, or reorder sections here */}
-      </main>
-    </>
+    <PageLayout navbarContent={content.navbar} footerContent={content.footer}>
+      <HeroBanner content={content.hero} />
+      {/* Add, remove, or reorder sections here */}
+    </PageLayout>
   );
 }
 ```
@@ -205,7 +203,7 @@ export default async function HomePage({ params }) {
 
 Runs: on push to relevant paths, or manually.
 
-Pipeline: `pull → tokenize → build → scaffold → commit`
+Pipeline: `pull → tokenize → build → scaffold → specs → commit`
 
 Commits only if tokens, components, or content keys changed.
 
