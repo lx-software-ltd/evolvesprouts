@@ -6,10 +6,9 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock
 from uuid import UUID
 
-from sqlalchemy.dialects import postgresql
-
 from app.db.models.enums import ServiceType
 from app.db.repositories.service_instance import ServiceInstanceRepository
+from sqlalchemy.dialects import postgresql
 
 
 def _compiled_sql(stmt: object) -> str:
@@ -157,7 +156,7 @@ def test_list_public_offerings_slug_filter() -> None:
     assert f"lower(service_instances.slug) = '{slug}'" in sql
 
 
-def test_list_event_instances_for_public_feed_wraps_list_public_offerings() -> None:
+def test_list_public_offerings_event_only_excludes_training_course() -> None:
     mock_session = MagicMock()
     exec_result = MagicMock()
     exec_result.unique.return_value.scalars.return_value.all.return_value = []
@@ -165,7 +164,7 @@ def test_list_event_instances_for_public_feed_wraps_list_public_offerings() -> N
 
     repo = ServiceInstanceRepository(mock_session)
     now = datetime(2026, 4, 1, 12, 0, tzinfo=UTC)
-    repo.list_event_instances_for_public_feed(limit=7, now=now)
+    repo.list_public_offerings(limit=7, now=now, service_types={ServiceType.EVENT})
 
     stmt = mock_session.execute.call_args[0][0]
     sql = _compiled_sql(stmt)

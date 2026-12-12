@@ -199,18 +199,6 @@ class EnrollmentRepository(BaseRepository[Enrollment]):
         self._session.refresh(enrollment)
         return enrollment, None
 
-    def update_status(
-        self, enrollment_id: UUID, status: EnrollmentStatus
-    ) -> Enrollment | None:
-        """Update enrollment status and return the updated row."""
-        enrollment = self.get_by_id(enrollment_id)
-        if enrollment is None:
-            return None
-        enrollment.status = status
-        self._session.flush()
-        self._session.refresh(enrollment)
-        return enrollment
-
     def mark_registered_or_confirmed_enrollments_completed(
         self, instance_id: UUID
     ) -> None:

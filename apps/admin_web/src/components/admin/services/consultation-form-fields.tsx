@@ -275,16 +275,3 @@ export function ConsultationInstanceRowEFields({
     </>
   );
 }
-
-export function ConsultationInstancePanelFields(props: ConsultationInstancePanelFieldsProps) {
-  return (
-    <div className='space-y-3'>
-      <div className='grid grid-cols-1 gap-3 md:grid-cols-4'>
-        <ConsultationInstanceRowDFields {...props} />
-      </div>
-      <div className='grid grid-cols-1 gap-3 md:grid-cols-4'>
-        <ConsultationInstanceRowEFields {...props} />
-      </div>
-    </div>
-  );
-}

@@ -27,14 +27,6 @@ class LocationRepository(BaseRepository[Location]):
         """Initialize the repository."""
         super().__init__(session, Location)
 
-    def find_by_area(
-        self,
-        area_id: UUID,
-        limit: int = 50,
-    ) -> Sequence[Location]:
-        """Find locations by geographic area."""
-        return self.list_with_filters(area_id=area_id, limit=limit, cursor=None)
-
     def list_with_filters(
         self,
         *,
@@ -99,17 +91,6 @@ class LocationRepository(BaseRepository[Location]):
             Organization.archived_at.is_(None),
         )
         return and_(not_(family_link), not_(org_link))
-
-    def find_by_address_case_insensitive(
-        self,
-        address: str,
-    ) -> Location | None:
-        """Find a location by case-insensitive address."""
-        normalized = address.strip()
-        query = select(Location).where(
-            func.lower(func.trim(Location.address)) == func.lower(func.trim(normalized))
-        )
-        return self._session.execute(query).scalar_one_or_none()
 
     def active_partner_organization_id_label_pairs_by_location_ids(
         self,

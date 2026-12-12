@@ -16,12 +16,6 @@ class NoteRepository(BaseRepository[Note]):
     def __init__(self, session):
         super().__init__(session, Note)
 
-    def list_by_lead(self, *, lead_id: UUID) -> list[Note]:
-        statement = (
-            select(Note).where(Note.lead_id == lead_id).order_by(Note.created_at.desc())
-        )
-        return list(self.session.scalars(statement).all())
-
     def list_standalone_for_contact(self, *, contact_id: UUID) -> list[Note]:
         statement = (
             select(Note)

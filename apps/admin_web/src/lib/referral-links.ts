@@ -1,5 +1,3 @@
-const MBA_PATH = '/services/my-best-auntie-training-course';
-
 /** Allowed locale segments for referral URLs (must match public site). */
 export const MY_BEST_AUNTIE_REFERRAL_LOCALES = ['en', 'zh-CN', 'zh-HK'] as const;
 export type MyBestAuntieReferralLocale = (typeof MY_BEST_AUNTIE_REFERRAL_LOCALES)[number];
@@ -12,13 +10,6 @@ export const REFERRAL_LOCALE_DISPLAY_LABELS: Record<MyBestAuntieReferralLocale, 
 };
 
 export type ReferralParamName = 'ref' | 'discount';
-
-export interface BuildMyBestAuntieReferralUrlInput {
-  baseUrl: string;
-  locale: string;
-  code: string;
-  paramName: ReferralParamName;
-}
 
 function trimTrailingSlashes(value: string): string {
   return value.replace(/\/+$/, '');
@@ -36,11 +27,6 @@ export function normalizePublicSiteLocale(locale: string): MyBestAuntieReferralL
   return '';
 }
 
-/**
- * Build a locale-prefixed My Best Auntie course URL with a referral query param.
- * Always includes the locale prefix segment for deterministic QR payloads.
- * Returns empty string when locale is not in the allowed set or base URL is blank.
- */
 const SERVICE_KEY_PATH_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export interface BuildPublicReferralUrlInput {
@@ -79,26 +65,6 @@ export function buildPublicReferralUrlWithSlug(input: BuildPublicReferralUrlInpu
     rawKey && SERVICE_KEY_PATH_SEGMENT.test(rawKey)
       ? `/${locale}/services/${rawKey}`
       : `/${locale}/`;
-  const url = new URL(path, `${base}/`);
-  url.searchParams.set(param, code);
-  return url.toString();
-}
-
-export function buildMyBestAuntieReferralUrl(input: BuildMyBestAuntieReferralUrlInput): string {
-  const base = trimTrailingSlashes(input.baseUrl.trim());
-  if (!base) {
-    return '';
-  }
-  const locale = normalizePublicSiteLocale(input.locale);
-  if (!locale) {
-    return '';
-  }
-  const code = input.code.trim().toUpperCase();
-  if (!code) {
-    return '';
-  }
-  const param = input.paramName === 'discount' ? 'discount' : 'ref';
-  const path = `/${locale}${MBA_PATH}`;
   const url = new URL(path, `${base}/`);
   url.searchParams.set(param, code);
   return url.toString();

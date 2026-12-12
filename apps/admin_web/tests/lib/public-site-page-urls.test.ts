@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildLocalizedPublicPageUrl,
   buildSitePageUrl,
-  buildTrainingFormOrPollPageUrl,
   normalizePublicSitePathInput,
   normalizePublicSiteSrcValue,
   sanitizePublicSiteSrcQueryInput,
@@ -79,71 +78,6 @@ describe('buildSitePageUrl', () => {
       buildSitePageUrl({
         baseUrl: '',
         path: '/',
-      }),
-    ).toBe('');
-  });
-});
-
-describe('buildTrainingFormOrPollPageUrl', () => {
-  it('builds form and poll URLs with a trailing slash', () => {
-    expect(
-      buildTrainingFormOrPollPageUrl({
-        baseUrl: 'https://training.example.com',
-        noun: 'form',
-        slug: 'workshop-feedback',
-      }),
-    ).toBe('https://training.example.com/forms/workshop-feedback/');
-
-    expect(
-      buildTrainingFormOrPollPageUrl({
-        baseUrl: 'https://training.example.com/',
-        noun: 'poll',
-        slug: 'workshop-food-jun-26',
-      }),
-    ).toBe('https://training.example.com/polls/workshop-food-jun-26/');
-  });
-
-  it('returns empty for missing base URL or invalid slug', () => {
-    expect(
-      buildTrainingFormOrPollPageUrl({
-        baseUrl: '',
-        noun: 'form',
-        slug: 'workshop-feedback',
-      }),
-    ).toBe('');
-    expect(
-      buildTrainingFormOrPollPageUrl({
-        baseUrl: 'https://training.example.com',
-        noun: 'poll',
-        slug: 'Not Valid',
-      }),
-    ).toBe('');
-    expect(
-      buildTrainingFormOrPollPageUrl({
-        baseUrl: 'https://training.example.com',
-        noun: 'form',
-        slug: '',
-      }),
-    ).toBe('');
-  });
-
-  it('appends a contact query on personalised form URLs', () => {
-    expect(
-      buildTrainingFormOrPollPageUrl({
-        baseUrl: 'https://training.example.com',
-        noun: 'form',
-        slug: 'family-check-in',
-        contactId: '11111111-1111-4111-8111-111111111111',
-      }),
-    ).toBe(
-      'https://training.example.com/forms/family-check-in/?contact=11111111-1111-4111-8111-111111111111',
-    );
-    expect(
-      buildTrainingFormOrPollPageUrl({
-        baseUrl: 'https://training.example.com',
-        noun: 'form',
-        slug: 'family-check-in',
-        contactId: 'not-a-uuid',
       }),
     ).toBe('');
   });
