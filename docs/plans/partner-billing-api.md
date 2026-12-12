@@ -1,6 +1,6 @@
 # Plan: Partner billing API
 
-**Status**: Implemented
+**Status**: Done
 **Zone**: yellow paths, with a billing-authorization effect that needs an explicit review. The schema change is the migration `0093_partner_bill_guard`.
 
 ## Goal

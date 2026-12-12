@@ -1,6 +1,6 @@
 # Plan: Audit Users table load crash
 
-**Status**: Implemented
+**Status**: Done
 **Zone**: yellow
 
 ## Goal

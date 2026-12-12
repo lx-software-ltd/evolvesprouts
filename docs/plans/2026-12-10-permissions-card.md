@@ -1,6 +1,6 @@
 # Plan: Permissions card and group rank
 
-**Status**: Implemented
+**Status**: Done
 **Zone**: yellow
 
 ## Goal

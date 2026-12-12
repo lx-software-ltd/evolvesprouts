@@ -1,6 +1,6 @@
 # Plan: Fix the review findings from the CI warning cleanup
 
-**Status**: Implemented
+**Status**: Done
 **Zone**: red
 
 ## Goal

@@ -1,6 +1,6 @@
 # Plan: Admin sidebar sticks and ends at the collapse control
 
-**Status**: Implemented
+**Status**: Done
 **Zone**: yellow
 
 ## Goal
