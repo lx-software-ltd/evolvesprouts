@@ -279,6 +279,8 @@ jobs:
     env:
       # Maven Central returns 429 from shared CI egress. Gradle retries that
       # status and doubles this delay between attempts (5s, 10s, 20s, 40s).
+      # If those attempts still fail, scripts/ci/build-android-apk.sh waits
+      # 90s and then 180s before starting another build.
       GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=5 -Dorg.gradle.internal.repository.initial.backoff=5000
     steps:
       - name: Checkout repository
@@ -302,7 +304,7 @@ jobs:
         # template:set
         working-directory: apps/evolvesprouts_app
         # template:end
-        run: flutter build apk --debug
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/build-android-apk.sh"
 
   # template:end
   test:
