@@ -21,8 +21,9 @@ T = TypeVar("T", bound=Base)
 def escape_like_pattern(pattern: str) -> str:
     """Escape LIKE/ILIKE wildcards so user input is matched literally.
 
-    Backslash is escaped first so a following ``%`` or ``_`` stays a wildcard
-    escape rather than a literal percent or underscore.
+    Backslash is escaped first. Escaping it last would double the backslashes
+    just written in front of ``%`` and ``_``. A backslash the user typed is
+    then matched literally.
     """
     return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
