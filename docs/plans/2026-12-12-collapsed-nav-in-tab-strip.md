@@ -5,7 +5,7 @@
 
 ## Goal
 
-When the desktop navigation is collapsed, the main column uses the full width of the shell and the expand control sits in the page tab row at the same height as a tab. Pages without a tab row still show that control in the same place.
+When the desktop navigation is collapsed, the main column uses the full width of the shell and the expand control sits in the page tab row at the same height as a tab. The control uses the active-tab surface (white, bordered) and keeps a gap before the first tab. Pages without a tab row still show that control in the same place.
 
 ## Non-goals
 

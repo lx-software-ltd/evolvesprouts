@@ -87,7 +87,7 @@ export function ExpandNavigationButton({ className = 'inline-flex' }: { classNam
       onClick={expand}
       aria-label='Expand navigation panel'
       className={clsx(
-        'h-9 w-9 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-600 transition',
+        'h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-900 shadow-sm transition',
         'hover:border-slate-300 hover:bg-white hover:text-slate-900',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400',
         className

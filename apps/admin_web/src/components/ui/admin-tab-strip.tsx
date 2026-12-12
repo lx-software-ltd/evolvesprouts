@@ -56,7 +56,9 @@ export function AdminTabStrip<T extends string>({
       role='group'
       aria-label={ariaLabel ?? 'Section views'}
     >
-      {showNavToggle ? <ExpandNavigationButton className='hidden lg:inline-flex' /> : null}
+      {showNavToggle ? (
+        <ExpandNavigationButton className='mr-3 hidden lg:inline-flex' />
+      ) : null}
       {items.map((item) => {
         const isActive = activeKey === item.key;
         return (

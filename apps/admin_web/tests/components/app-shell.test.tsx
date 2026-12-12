@@ -186,8 +186,17 @@ describe('AppShell', () => {
     expect(aside).not.toContainElement(expand);
     expect(group).toContainElement(expand);
     expect(group.firstElementChild).toBe(expand);
-    expect(expand).toHaveClass('h-9', 'hidden', 'lg:inline-flex');
-    expect(tab).toHaveClass('h-9');
+    expect(expand).toHaveClass(
+      'h-9',
+      'hidden',
+      'lg:inline-flex',
+      'mr-3',
+      'bg-white',
+      'border-slate-300',
+      'shadow-sm',
+      'text-slate-900'
+    );
+    expect(tab).toHaveClass('h-9', 'bg-white', 'border-slate-300', 'shadow-sm', 'text-slate-900');
     expect(screen.queryByTestId('collapsed-nav-tab')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Expand navigation panel' })).toHaveLength(1);
 
@@ -214,7 +223,8 @@ describe('AppShell', () => {
     expect(main?.firstElementChild).toBe(slot);
     expect(slot).toContainElement(expand);
     expect(slot).toHaveClass('rounded-lg', 'bg-slate-100', 'p-1', 'hidden', 'lg:inline-flex');
-    expect(expand).toHaveClass('h-9');
+    expect(expand).toHaveClass('h-9', 'bg-white', 'border-slate-300', 'shadow-sm');
+    expect(expand).not.toHaveClass('mr-3');
     expect(screen.getByRole('complementary', { name: 'Admin navigation' })).not.toContainElement(
       expand
     );
