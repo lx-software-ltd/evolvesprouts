@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -129,23 +128,6 @@ class GeographicAreaRepository:
                 .all()
             )
 
-    def toggle_active(self, area_id: UUID, active: bool) -> GeographicArea | None:
-        """Toggle the active flag on a geographic area (typically a country).
-
-        Args:
-            area_id: The area UUID.
-            active: New active state.
-
-        Returns:
-            The updated area, or None if not found.
-        """
-        area = self.get_by_id(area_id)
-        if area is None:
-            return None
-        area.active = active
-        self._session.flush()
-        return area
-
     def get_ancestors(self, area_id: UUID) -> list[GeographicArea]:
         """Walk up the tree and return the chain from root to this node.
 
@@ -164,25 +146,3 @@ class GeographicAreaRepository:
             current = self.get_by_id(UUID(str(current.parent_id)))
         chain.reverse()
         return chain
-
-    def resolve_country_and_district(self, area_id: UUID) -> tuple[str, str]:
-        """Resolve country name and district name from an area_id.
-
-        Walks up the tree to find the root (country) and uses the
-        leaf as the district.
-
-        Args:
-            area_id: The leaf area UUID.
-
-        Returns:
-            Tuple of (country_name, district_name).
-
-        Raises:
-            ValueError: If area_id is invalid.
-        """
-        ancestors = self.get_ancestors(area_id)
-        if not ancestors:
-            raise ValueError(f"Geographic area {area_id} not found")
-        country = ancestors[0].name  # root = country
-        district = ancestors[-1].name  # leaf = most specific
-        return country, district

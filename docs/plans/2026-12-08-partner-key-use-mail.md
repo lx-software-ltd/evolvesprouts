@@ -1,6 +1,6 @@
 # Plan: Partner key use mail
 
-**Status**: Landed in this change
+**Status**: Done
 **Zone**: yellow for the token gate. The invoke permission is infrastructure, approved for this report.
 
 ## Goal

@@ -39,6 +39,9 @@ the edge-verify check in `public-www-stack.ts`. It stays off while
 
 ## Still operator work
 
+The live Mailchimp callback is `{ApiCustomDomainUrl}/v1/webhooks/mailchimp`.
+The `/prod/v1/mailchimp/webhook` check below is the pre-cutover URL.
+
 The owner still must attach get-base-path-mappings output for the empty and prod bases.
 
 Production already answers on `api.evolvesprouts.com`. Confirm that, then

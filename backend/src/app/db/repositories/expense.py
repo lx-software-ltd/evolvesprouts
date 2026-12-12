@@ -13,13 +13,8 @@ from sqlalchemy.orm import Session, aliased, selectinload
 from app.db.models import Expense, ExpenseAttachment, ExpenseParseStatus, ExpenseStatus
 from app.db.models import Organization
 from app.db.models.enums import RelationshipType
-from app.db.repositories.base import BaseRepository
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 from app.services.asset_expense_tagging import sync_expense_attachment_tags_for_assets
-
-
-def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE pattern special characters."""
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 # Keyset pagination for newest invoice date first; NULL dates sort after all real dates.
@@ -83,7 +78,7 @@ class ExpenseRepository(BaseRepository[Expense]):
         if parse_status is not None:
             statement = statement.where(Expense.parse_status == parse_status)
         if query:
-            escaped = _escape_like_pattern(query.strip())
+            escaped = escape_like_pattern(query.strip())
             pattern = f"%{escaped}%"
             statement = statement.where(
                 or_(
@@ -116,7 +111,7 @@ class ExpenseRepository(BaseRepository[Expense]):
         if parse_status is not None:
             statement = statement.where(Expense.parse_status == parse_status)
         if query:
-            escaped = _escape_like_pattern(query.strip())
+            escaped = escape_like_pattern(query.strip())
             pattern = f"%{escaped}%"
             statement = statement.where(
                 or_(

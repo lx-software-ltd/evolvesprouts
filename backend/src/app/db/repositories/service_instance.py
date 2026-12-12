@@ -11,16 +11,14 @@ from sqlalchemy.sql import ColumnElement
 
 from app.db.models import (
     Enrollment,
-    EnrollmentStatus,
-    EventbriteSyncStatus,
     EventTicketTier,
     InstanceSessionSlot,
     InstanceStatus,
     Service,
+    ServiceInstance,
     ServiceInstancePartnerOrganization,
     ServiceInstanceTag,
     ServiceStatus,
-    ServiceInstance,
     ServiceType,
     TrainingInstanceDetails,
 )
@@ -384,46 +382,6 @@ class ServiceInstanceRepository(BaseRepository[ServiceInstance]):
         )
         return self._session.execute(statement).scalars().one_or_none()
 
-    def list_event_instances_for_public_feed(
-        self,
-        *,
-        limit: int,
-        now: datetime,
-    ) -> list[ServiceInstance]:
-        """List upcoming/past public event instances for calendar feed.
-
-        .. deprecated::
-            Use :meth:`list_public_offerings` with ``service_types={ServiceType.EVENT}``.
-        """
-        return self.list_public_offerings(
-            limit=limit,
-            now=now,
-            service_types={ServiceType.EVENT},
-        )
-
-    def list_instances_pending_eventbrite_sync(
-        self, *, limit: int
-    ) -> list[ServiceInstance]:
-        """List Event-type instances that require Eventbrite sync work."""
-        statement = (
-            select(ServiceInstance)
-            .join(Service, ServiceInstance.service_id == Service.id)
-            .where(Service.service_type == ServiceType.EVENT)
-            .where(
-                ServiceInstance.eventbrite_sync_status.in_(
-                    [EventbriteSyncStatus.PENDING, EventbriteSyncStatus.FAILED]
-                )
-            )
-            .options(
-                joinedload(ServiceInstance.service),
-                selectinload(ServiceInstance.session_slots),
-                selectinload(ServiceInstance.ticket_tiers),
-            )
-            .order_by(ServiceInstance.updated_at.asc(), ServiceInstance.id.asc())
-            .limit(limit)
-        )
-        return list(self._session.execute(statement).unique().scalars().all())
-
     def create_instance(
         self,
         instance: ServiceInstance,
@@ -452,16 +410,6 @@ class ServiceInstanceRepository(BaseRepository[ServiceInstance]):
         self._session.refresh(instance)
         return instance
 
-    def get_enrollment_count(self, instance_id: UUID) -> int:
-        """Return enrollment count for capacity (same statuses as EnrollmentRepository)."""
-        statement = (
-            select(func.count(Enrollment.id))
-            .where(Enrollment.instance_id == instance_id)
-            .where(Enrollment.status.in_(CAPACITY_ENROLLMENT_STATUSES))
-        )
-        count = self._session.execute(statement).scalar_one_or_none()
-        return int(count or 0)
-
     def get_enrollment_counts_for_instances(
         self, instance_ids: list[UUID]
     ) -> dict[UUID, int]:
@@ -476,35 +424,3 @@ class ServiceInstanceRepository(BaseRepository[ServiceInstance]):
         )
         rows = self._session.execute(statement).all()
         return {row[0]: int(row[1]) for row in rows}
-
-    def get_waitlist_count(self, instance_id: UUID) -> int:
-        """Return waitlist count for an instance."""
-        statement = (
-            select(func.count(Enrollment.id))
-            .where(Enrollment.instance_id == instance_id)
-            .where(Enrollment.status == EnrollmentStatus.WAITLISTED)
-        )
-        count = self._session.execute(statement).scalar_one_or_none()
-        return int(count or 0)
-
-    def list_event_instances_for_sync_reconciliation(
-        self,
-        *,
-        limit: int,
-    ) -> list[ServiceInstance]:
-        """Return Event instances ordered for periodic sync reconciliation."""
-        statement = (
-            select(ServiceInstance)
-            .join(Service, ServiceInstance.service_id == Service.id)
-            .where(Service.service_type == ServiceType.EVENT)
-            .where(ServiceInstance.status != InstanceStatus.CANCELLED)
-            .options(
-                joinedload(ServiceInstance.service),
-                joinedload(ServiceInstance.location),
-                selectinload(ServiceInstance.session_slots),
-                selectinload(ServiceInstance.ticket_tiers),
-            )
-            .order_by(ServiceInstance.updated_at.desc(), ServiceInstance.id.desc())
-            .limit(limit)
-        )
-        return list(self._session.execute(statement).unique().scalars().all())

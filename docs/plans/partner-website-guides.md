@@ -1,6 +1,6 @@
 # Plan: Partner website guides
 
-**Status**: Implemented
+**Status**: Done
 **Zone**: yellow
 
 ## Goal

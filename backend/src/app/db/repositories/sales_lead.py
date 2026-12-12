@@ -13,7 +13,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.db.models.contact import Contact
 from app.db.models.enums import ContactSource, FunnelStage, LeadEventType, LeadType
 from app.db.models.sales_lead import SalesLead, SalesLeadEvent
-from app.db.repositories.base import BaseRepository
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 
 FilterCondition = ColumnElement[bool]
 
@@ -29,11 +29,6 @@ CLOSED_FUNNEL_STAGES: tuple[FunnelStage, ...] = (
     FunnelStage.CONVERTED,
     FunnelStage.LOST,
 )
-
-
-def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE pattern special characters."""
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class SalesLeadRepository(BaseRepository[SalesLead]):
@@ -555,7 +550,7 @@ class SalesLeadRepository(BaseRepository[SalesLead]):
             requires_contact_join = True
             conditions.append(Contact.source.in_(list(source)))
         if search:
-            escaped = _escape_like_pattern(search.strip())
+            escaped = escape_like_pattern(search.strip())
             pattern = f"%{escaped}%"
             requires_contact_join = True
             conditions.append(

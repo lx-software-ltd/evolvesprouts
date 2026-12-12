@@ -18,6 +18,16 @@ from app.db.base import Base
 T = TypeVar("T", bound=Base)
 
 
+def escape_like_pattern(pattern: str) -> str:
+    """Escape LIKE/ILIKE wildcards so user input is matched literally.
+
+    Backslash is escaped first. Escaping it last would double the backslashes
+    just written in front of ``%`` and ``_``. A backslash the user typed is
+    then matched literally.
+    """
+    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class BaseRepository(Generic[T]):
     """Base repository with common CRUD operations.
 

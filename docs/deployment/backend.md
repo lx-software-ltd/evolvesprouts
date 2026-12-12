@@ -6,19 +6,19 @@ Admin Lambda, and related AWS resources.
 ## Mailchimp webhook URL
 
 Mailchimp audience webhooks call a fixed public URL. The handler is
-`GET`/`POST /v1/mailchimp/webhook` on Admin Lambda. Auth is the shared secret
+`GET`/`POST /v1/webhooks/mailchimp` on Admin Lambda. Auth is the shared secret
 `MAILCHIMP_WEBHOOK_SECRET` (`MailchimpWebhookSecret` CDK parameter), passed as
 the `token` query parameter.
 
 **URL formula**
 
 ```text
-{api-origin}/v1/mailchimp/webhook?token={MAILCHIMP_WEBHOOK_SECRET}
+{api-origin}/v1/webhooks/mailchimp?token={MAILCHIMP_WEBHOOK_SECRET}
 ```
 
 Resolve `{api-origin}` from the `ApiCustomDomainUrl` output on the backend
-stack. That output includes the `/prod` base path. Append `/v1/...` to it.
-Do not add another `/prod`. The execute-api hostname does not accept calls.
+stack. That output is the origin only. Append `/v1/webhooks/mailchimp` to it.
+Do not add `/prod`. The execute-api hostname does not accept calls.
 
 Do not leave a previous host in the Mailchimp dashboard after
 `ApiCustomDomainName` changes. Mailchimp will keep calling the old URL and

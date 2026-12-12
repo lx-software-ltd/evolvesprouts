@@ -80,12 +80,6 @@ export function instagramHandleForStorage(value: string | null | undefined): str
   return stored || null;
 }
 
-/** Display-only ``@handle``. Does not change the stored value. */
-export function formatInstagramHandleDisplay(value: string | null | undefined): string {
-  const stored = instagramHandleForStorage(value);
-  return stored ? `@${stored}` : '';
-}
-
 export function contactRowLabel(row: ApiSchemas['AdminContact']): string {
   const name = [row.first_name, row.last_name].filter(Boolean).join(' ').trim();
   if (name) {

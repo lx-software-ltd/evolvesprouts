@@ -1,6 +1,6 @@
 # Plan: Collapsed navigation opens from the tab row
 
-**Status**: Implemented
+**Status**: Done
 **Zone**: yellow
 
 ## Goal

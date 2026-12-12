@@ -12,12 +12,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.db.models.enums import MetaChannel
 from app.db.models.meta import MetaConversation, MetaMessage
-from app.db.repositories.base import BaseRepository
-
-
-def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE wildcards so user input is matched literally."""
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 
 
 def _apply_conversation_contact_scope(
@@ -173,7 +168,7 @@ class MetaRepository(BaseRepository[MetaConversation]):
     ) -> Any:
         if not search:
             return statement
-        pattern = f"%{_escape_like_pattern(search.strip())}%"
+        pattern = f"%{escape_like_pattern(search.strip())}%"
         clauses = [MetaConversation.profile_name.ilike(pattern, escape="\\")]
         if search_platform_user_id:
             clauses.append(

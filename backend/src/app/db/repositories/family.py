@@ -10,8 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import Contact, Family, FamilyMember, Location
 from app.db.models.tag import FamilyTag
-from app.db.repositories.base import BaseRepository
-from app.db.repositories.organization import _escape_like_pattern
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 
 
 class FamilyRepository(BaseRepository[Family]):
@@ -23,7 +22,7 @@ class FamilyRepository(BaseRepository[Family]):
     @staticmethod
     def _admin_list_query_filter(query: str) -> Any:
         """Match family name or any linked member contact (name or email)."""
-        escaped = _escape_like_pattern(query.strip())
+        escaped = escape_like_pattern(query.strip())
         pattern = f"%{escaped}%"
         full_name = func.trim(
             func.concat(Contact.first_name, " ", func.coalesce(Contact.last_name, ""))

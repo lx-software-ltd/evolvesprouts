@@ -24,7 +24,7 @@
 
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,6 +33,19 @@ const APP_ROOT = path.resolve(__dirname, '..', '..');
 const FIGMA_FILE_PATH = path.join(APP_ROOT, 'figma', 'files', 'file.json');
 const SECTIONS_DIR = path.join(APP_ROOT, 'src', 'components', 'sections');
 const CONTENT_DIR = path.join(APP_ROOT, 'src', 'content');
+
+// Removed placeholder sections. A later Figma sync must not recreate them.
+export const RETIRED_SECTION_KEBABS = new Set([
+  'banner',
+  'course-module',
+  'free-resources',
+  'real-stories',
+  'why-joining-our-courses',
+]);
+
+export function isRetiredSection(kebab) {
+  return RETIRED_SECTION_KEBABS.has(kebab);
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -249,6 +262,12 @@ async function main() {
     const kebab = toKebabCase(nodeName);
     const pascal = toPascalCase(nodeName);
     const camel = toCamelCase(nodeName);
+    if (isRetiredSection(kebab)) {
+      console.log(`  RETIRED  ${kebab}.tsx (placeholder section removed)`);
+      skipped++;
+      continue;
+    }
+
     const filePath = path.join(SECTIONS_DIR, `${kebab}.tsx`);
 
     // Scaffold component (idempotent — skip if exists)
@@ -291,12 +310,22 @@ async function main() {
       '  2. Update src/content/*.json with the actual copy for each section.',
     );
     console.log(
-      '  3. Add the component to your page in src/app/[locale]/page.tsx.',
+      '  3. Add the component to the page that should show it. The home page is src/components/pages/homepage.tsx.',
     );
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+function invokedAsScript() {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+  return import.meta.url === pathToFileURL(entry).href;
+}
+
+if (invokedAsScript()) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

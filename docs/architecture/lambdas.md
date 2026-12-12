@@ -36,50 +36,45 @@ their primary responsibilities.
 ### Admin API
 - Function: EvolvesproutsAdminFunction
 - Handler: backend/lambda/admin/handler.py
-- Custom domain: the `/prod` base path is included in API Gateway `path`.
-  Routing strips one leading segment when it equals `requestContext.stage`,
-  so handlers still match `/v1/...`. The access log keeps that original path
-  as `gateway_path` and records `domainName`. Share links use the stage when
-  `requestContext.path` does not already include it.
+- Custom domain: `ApiCustomDomainUrl` is the origin only. The domain maps
+  at the root, so the path has no `/prod` segment. The execute-api hostname
+  does not accept calls. The access log records `domainName` and
+  `gateway_path`.
 - Trigger: API Gateway — currently wired for
-  `/v1/assets/free/request`, `/v1/reservations`,
-  `/v1/reservations/payment-intent`,
-  `/v1/calendar/public` (same public calendar feed and contract as
-  `/v1/public/calendar`; see that entry below for payload, ordering, and query filters),
-  `/v1/calendar/availability` (GET; requires `purpose` `consultation_booking` or `intro_call_booking`;
-  returns discrete UTC slot intervals plus metadata; `consultation_booking` uses half-day AM/PM blocks Mon–Fri local with strict grid validation on reservations (09:00 / 14:00 local on weekdays); `intro_call_booking` uses 15-minute slots on a 30-minute cadence; same contract as `/v1/public/calendar/availability`;
-  `purpose=consultation_booking` uses `Cache-Control: no-store` on success; intro-call uses the standard public cacheable GET headers),
-  `/v1/discounts/validate`,
-  `/v1/contact-us`,
-  `/v1/forms/{form_slug}/answers` (PUT; API key; persists training form answers to DynamoDB
+  `/v1/public/assets/free/request`, `/v1/public/reservations`,
+  `/v1/public/reservations/payment-intent`,
+  `/v1/public/calendar` (see that entry below for payload, ordering, and query filters),
+  `/v1/public/calendar/availability` (GET; requires `purpose` `consultation_booking` or `intro_call_booking`;
+  returns discrete UTC slot intervals plus metadata; `consultation_booking` uses half-day AM/PM blocks Mon–Fri local with strict grid validation on reservations (09:00 / 14:00 local on weekdays); `intro_call_booking` uses 15-minute slots on a 30-minute cadence; `purpose=consultation_booking` uses `Cache-Control: no-store` on success; intro-call uses the standard public cacheable GET headers),
+  `/v1/public/discounts/validate`,
+  `/v1/public/contact-us`,
+  `/v1/public/forms/{form_slug}/answers` (PUT; API key; persists training form answers to DynamoDB
   `evolvesprouts-poll-responses`; optional `contactId` on the body stores which CRM contact
-  the session was personalised for; same contract as `/v1/public/forms/{form_slug}/answers`),
-  `/v1/forms/{form_slug}/contact-context` (GET; API key; `contactId` query; display-only
+  the session was personalised for),
+  `/v1/public/forms/{form_slug}/contact-context` (GET; API key; `contactId` query; display-only
   household placeholder strings for `{contactName}` / `{children.firstName}` / `{helpers.firstName}`
-  tokens; `Cache-Control: no-store`; same contract as `/v1/public/forms/{form_slug}/contact-context`),
-  `/v1/polls/{poll_slug}/answers` (GET lists answers for `sessionId`; PUT upserts one answer;
+  tokens; `Cache-Control: no-store`),
+  `/v1/public/polls/{poll_slug}/answers` (GET lists answers for `sessionId`; PUT upserts one answer;
   API key; DynamoDB `evolvesprouts-poll-responses`; validates options when control state
-  publishes `questionOptions`; per-session hourly write rate limits; same contract as
-  `/v1/public/polls/{poll_slug}/answers`),
-  `/v1/polls/{poll_slug}/questions/{question_id}/results` (GET; API key; live aggregates for
-  `select` / `truefalse` questions and free-text lists for `text` / `email`; same contract as
-  `/v1/public/polls/.../results`),
-  `/v1/polls/{poll_slug}/control` (GET, PUT; API key; facilitator toggles for which questions
+  publishes `questionOptions`; per-session hourly write rate limits),
+  `/v1/public/polls/{poll_slug}/questions/{question_id}/results` (GET; API key; live aggregates for
+  `select` / `truefalse` questions and free-text lists for `text` / `email`),
+  `/v1/public/polls/{poll_slug}/control` (GET, PUT; API key; facilitator toggles for which questions
   respondents may answer and optional `questionOptions` for answer validation; stored at DynamoDB
-  sort key `CONTROL`; default is all off; same contract as `/v1/public/polls/{poll_slug}/control`),
+  sort key `CONTROL`; default is all off),
   `/v1/admin/geographic-areas`,
-  `/v1/mailchimp/webhook` (GET/POST; Mailchimp audience callback URL must track
-  `ApiCustomDomainUrl`, which includes `/prod`, so the
-  callback is `{output}/v1/mailchimp/webhook` — see `docs/deployment/backend.md`;
+  `/v1/webhooks/mailchimp` (GET/POST; Mailchimp audience callback URL must track
+  `ApiCustomDomainUrl`, which is the origin only, so the
+  callback is `{output}/v1/webhooks/mailchimp` — see `docs/deployment/backend.md`;
   inactivity alarm `{resourcePrefix}-mailchimp-webhook-inactivity-alarm`),
-  `/v1/whatsapp/webhook` (GET handshake + POST inbound/echo/`history` messages;
-  HMAC `X-Hub-Signature-256` via `META_APP_SECRET`; verify token
+  `/v1/webhooks/whatsapp` (GET handshake + POST inbound/echo/`history` messages;
+  HMAC `X-Hub-Signature-256` via `app.api.meta_hub_signature` and `META_APP_SECRET`; verify token
   `WHATSAPP_WEBHOOK_VERIFY_TOKEN`; persists conversations and creates
   WhatsApp CRM contacts/leads except history/export backfills which skip new
   leads; live webhooks move an open lead to `contacted` on the first outbound
   message and to `engaged` after three inbound messages on that thread; sets
   audit actor `webhook:whatsapp`),
-  `/v1/meta/webhook` (GET handshake + POST Messenger/Instagram inbound and
+  `/v1/webhooks/meta` (GET handshake + POST Messenger/Instagram inbound and
   `is_echo` messages from `entry.messaging`, `entry.standby`, and
   `entry.changes` with `field: messages` or `message_echoes`, including
   events nested under `value.messaging` (Page echoes are outbound even
@@ -202,7 +197,7 @@ their primary responsibilities.
   `usage_count`; system tag names are protected),
   `/v1/admin/calendar/manual-blocks` and `/v1/admin/calendar/manual-blocks/{id}` for purpose-scoped
   manual calendar blocks (list requires `purpose`, `from`, `to`; create supports `consultation_booking`
-  in the current release; merged into public availability busy intervals via `GET /v1/calendar/availability`),
+  in the current release; merged into public availability busy intervals via `GET /v1/public/calendar/availability`),
   `GET /v1/admin/contacts/tags` for tag pickers (active tags only),
   `GET /v1/admin/contacts/search` for contact picker search,
   `GET|POST /v1/admin/contacts/{id}/notes` and `PATCH|DELETE /v1/admin/contacts/{id}/notes/{note_id}`
@@ -308,8 +303,8 @@ their primary responsibilities.
   `POST /v1/admin/billing/invoices/{id}/issue` creates a pending inbound `customer_payments` row for positive-total invoices (amount and currency from the invoice, method `fps`; `enrollment_id` only when the invoice has exactly one enrollment line; customized or multi-enrollment invoices leave it unset; no allocation) unless positive pending or succeeded inbound payments on its enrollments already cover the invoice total (a zero-amount free payment does not count; a partial cover leaves a stub for the remainder); zero-total issues and fully covered issues skip that payment stub. `ENROLLMENT_AUTO_INVOICE` is unset or `false` by default (`1`, `true`, `yes`, and `on` turn it on). When it is on, `POST /v1/admin/services/{service_id}/instances/{instance_id}/enrollments` records the payment and the invoice in the same transaction if the body sends `bill_later`, `payment_method`, `payment_received`, or `send_invoice_email`. Omitting all four keeps the previous client, which still creates the payment in a second request. Website reservations use the same invoice step. With the flag off, a website booking records the payment only and does not create a receipt. With the flag on, confirming a pending payment, creating a succeeded manual payment, or editing a pending payment to succeeded allocates it to that enrollment's issued invoices before the receipt. With the flag off, those paths do not allocate. Enrollment lines on issued invoices: **zero-total** issues immediately transition linked enrollments from `registered` to `confirmed` and promote the enrolled CRM party when it is still `prospect` to `client` (family or organization enrollments: every contact member of that family or organization); **positive-total** issues leave enrollment status unchanged until the first **payment allocation** is created against that issued invoice, which performs the same `registered`→`confirmed` and prospect→client promotions idempotently;
   handler code split across `admin_billing*.py` modules under `app.api`, same Lambda),
   `/v1/user/assets/*`,
-  `/v1/assets/public/*`, `/v1/assets/share/*`, `/v1/assets/email-download/*`,
-  and `GET /v1/assets/free`,
+  `/v1/public/assets/*`, `/v1/assets/share/*`, `/v1/assets/email-download/*`,
+  and `GET /v1/public/assets/free`,
   plus public website proxy routes including
   `/v1/public/discounts/validate` (native Aurora-backed discount validation; request body
   requires `service_key`; optional `service_instance_slug` pairs with `service_key` to resolve a
@@ -361,17 +356,17 @@ their primary responsibilities.
   optional `language` query filters on `assets.content_language` using any valid
   BCP 47-style tag; admin asset writes restrict `content_language` to `en`,
   `zh-CN`, or `zh-HK`; downloads
-  remain on `/v1/assets/public/{id}/download` with device attestation),
-  Allowlisted public GETs behind `/api/*` (`GET /v1/calendar/public`,
-  `GET /v1/calendar/availability` (edge-cacheable on 200 for intro-call; consultation uses `no-store`),
-  `GET /v1/assets/free`, and `/v1/public/...`) emit `Cache-Control` on success and
+  remain on `/v1/public/assets/{id}/download` with device attestation),
+  Allowlisted public GETs behind `/api/*` (`GET /v1/public/calendar`,
+  `GET /v1/public/calendar/availability` (edge-cacheable on 200 for intro-call; consultation uses `no-store`),
+  `GET /v1/public/assets/free`, and other `/v1/public/...` GETs) emit `Cache-Control` on success and
   `no-store` on handler error paths; new allowlisted GETs must follow the same
   contract,
 - Auth: Cognito JWT — admin group for `/v1/admin/*`,
   any authenticated user for `/v1/user/*`,
-  device attestation + API key for `/v1/assets/public/*`,
+  device attestation + API key for `/v1/public/assets/*`,
   API key for `/v1/assets/share/*` and `/v1/assets/email-download/*` (injected by
-  media CloudFront at origin) and `GET /v1/assets/free`
+  media CloudFront at origin; the same routes also exist under `/v1/public/assets`) and `GET /v1/public/assets/free`
 - Permissions: SES `SendEmail` / `SendRawEmail` / `SendTemplatedEmail` on the
   verified `SesSenderEmail` identity **and** the `AuthEmailFromAddress` identity
   (plus derived domain identity ARNs), Secrets Manager read for the Mailchimp API
@@ -436,27 +431,27 @@ their primary responsibilities.
   authentication for restricted share-link resolutions, PATCH partial metadata
   updates on `/v1/admin/assets/{id}`, media lead capture with Turnstile
   verification (via `AwsApiProxyFunction`) and SNS event publishing on
-  `/v1/assets/free/request`, Mailchimp webhook ingestion and contact sync-status
-  reconciliation on `/v1/mailchimp/webhook`, native public contact-us on
-  `/v1/contact-us` (Turnstile + Aurora contact upsert; sales lead for
+  `/v1/public/assets/free/request`, Mailchimp webhook ingestion and contact sync-status
+  reconciliation on `/v1/webhooks/mailchimp`, native public contact-us on
+  `/v1/public/contact-us` (Turnstile + Aurora contact upsert; sales lead for
   `contact_inquiry`, `community_newsletter`, and `event_notification` reuses
   or reopens the contact's existing lead, otherwise creates one; post-success
   SES + Mailchimp + recaps via `run_contact_us_post_success`),
-  WhatsApp Cloud API webhook ingestion on `/v1/whatsapp/webhook`
+  WhatsApp Cloud API webhook ingestion on `/v1/webhooks/whatsapp`
   (including coexistence `history` chunks when Meta sends them),
-  Messenger and Instagram webhook ingestion on `/v1/meta/webhook`,
+  Messenger and Instagram webhook ingestion on `/v1/webhooks/meta`,
   admin inbox import enqueue on `/v1/admin/meta/import-jobs` and
   `/v1/admin/whatsapp/import-jobs` (SQS `evolvesprouts-inbox-import-queue`;
   resolved by queue name so the admin Lambda env dict stays under 4 KB),
   Stripe PaymentIntent creation for
-  inline public booking modal payments on `/v1/reservations/payment-intent`
+  inline public booking modal payments on `/v1/public/reservations/payment-intent`
   (card-only `payment_method_types[]=card`; wallet buttons are disabled in the
   public Payment Element; `STRIPE_PAYMENT_METHOD_CONFIGURATION_ID` is not used).
   When the `STAGING_SITE_ORIGIN` field of `PUBLIC_WWW_CONFIG_SECRET_ARN` and `EVOLVESPROUTS_STRIPE_STAGING_SECRET_KEY`
   are set, requests whose `Origin` or `Referer` matches that staging site use
   the staging Stripe secret; otherwise the live `EVOLVESPROUTS_STRIPE_SECRET_KEY`
   is used (reservation submission uses the same selection for PaymentIntent retrieval).
-  `POST /v1/reservations` (and `/v1/public/reservations`) accepts camelCase booking-modal
+  `POST /v1/public/reservations` accepts camelCase booking-modal
   fields, persists contact + program-enrollment lead (including discount metadata when
   applicable; referral-type codes are rejected). Requires `serviceKey`; `serviceInstanceSlug`
   pairs with it for **event-booking** and **my-best-auntie-booking**. **consultation-booking**

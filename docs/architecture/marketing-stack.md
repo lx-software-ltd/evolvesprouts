@@ -321,7 +321,7 @@ Lead sources:
   Event notification ▶ /v1/public/contact-us (signup_intent) ──▶ Aurora CRM ──▶ SES hook ──▶ Mailchimp
   Booking ───────────▶ API ──▶ DB (contact + reservation) ─▶ SES sales recap (`ADMIN_GROUP`) ──▶ Mailchimp (opt-in)
 
-  WhatsApp DMs ──────▶ Cloud API webhook `/v1/whatsapp/webhook` ──▶ DB (conversation + contact + sales lead)
+  WhatsApp DMs ──────▶ Cloud API webhook `/v1/webhooks/whatsapp` ──▶ DB (conversation + contact + sales lead)
   LinkedIn DMs ──────▶ Manual entry (redirect to trackable channel)
   Direct email ──────▶ Manual (rare, handle case-by-case)
 ```
@@ -501,14 +501,14 @@ Website form submit
     (CDK parameter; empty until you set it, e.g. `MMDLURL`). Create that **Text**
     merge field in the audience and use `*|MMDLURL|*` (or your tag) in one journey email.
 - **Webhook handler**: `backend/src/app/api/public_mailchimp_webhook.py`
-  - Receives Mailchimp webhook callbacks at `/v1/mailchimp/webhook`
+  - Receives Mailchimp webhook callbacks at `/v1/webhooks/mailchimp`
   - Reconciles contact sync status in the database
   - Mailchimp stores a **fixed callback URL**. After `ApiCustomDomainName`
     changes, update the audience webhook in Mailchimp to
-    `{api-origin}/v1/mailchimp/webhook?token={MAILCHIMP_WEBHOOK_SECRET}`.
-    `{api-origin}` is CloudFormation output `ApiCustomDomainUrl`. It includes
-    `/prod`, so the path after the output is `/v1/mailchimp/webhook` with no
-    extra stage segment. Steps and checklist: `docs/deployment/backend.md`.
+    `{api-origin}/v1/webhooks/mailchimp?token={MAILCHIMP_WEBHOOK_SECRET}`.
+    `{api-origin}` is CloudFormation output `ApiCustomDomainUrl`. It is the
+    origin only, so the path after the output is `/v1/webhooks/mailchimp` with no
+    stage segment. Steps and checklist: `docs/deployment/backend.md`.
   - CloudWatch metric `{resourcePrefix}/Mailchimp` / `WebhookReceived` counts
     authenticated POSTs (`Received Mailchimp webhook` on the Admin Lambda log
     group). Alarm `{resourcePrefix}-mailchimp-webhook-inactivity-alarm` fires
@@ -557,7 +557,7 @@ Website form submit
      Mailchimp sends the download email without relying on tag-based automation timing
    - Sends an SES sales recap to all verified emails on Cognito `ADMIN_GROUP` users
      (first lead only; repeat downloads for an existing lead do not send another recap)
-4. Mailchimp webhook callbacks (`/v1/mailchimp/webhook`) reconcile
+4. Mailchimp webhook callbacks (`/v1/webhooks/mailchimp`) reconcile
    subscription status changes (unsubscribe, bounce) back to the database.
 
 Repeat submissions for the same contact and guide still **refresh** the Mailchimp
@@ -740,9 +740,9 @@ Meta Commerce Manager, or potentially via the Catalog API
 | Instagram → LinkedIn | Automated via Zapier | Works but could be improved (see below) |
 | LinkedIn DMs → CRM | No programmatic path | Use redirect-to-trackable-channel workaround |
 | Mailchimp | Fully integrated (backend subscriber sync with tags, webhook reconciliation) | Build nurture sequences per tag |
-| WhatsApp → CRM | Cloud API webhook on Admin Lambda (`/v1/whatsapp/webhook`, including coexistence `history`); Sales → WhatsApp inbox plus `.txt`/`.zip` export import | Subscribe Meta `messages` + `smb_message_echoes` + `history`; Cloud API cannot GET old chats |
-| Instagram DMs → CRM | Meta webhook on Admin Lambda (`/v1/meta/webhook`, `object: instagram`); Sales → Instagram inbox; Graph import of last 20 bodies/thread; skip own profile handle from `NEXT_PUBLIC_INSTAGRAM_URL` | Subscribe Instagram `messages`; `CDK_PARAM_META_PAGE_ACCESS_TOKEN` + `CDK_PARAM_META_PAGE_ID` for history import |
-| Messenger DMs → CRM | Meta webhook on Admin Lambda (`/v1/meta/webhook`, `object: page`); Sales → Messenger inbox; Graph import of last 20 bodies/thread | Subscribe Page `messages`; same Graph import as Instagram |
+| WhatsApp → CRM | Cloud API webhook on Admin Lambda (`/v1/webhooks/whatsapp`, including coexistence `history`); Sales → WhatsApp inbox plus `.txt`/`.zip` export import | Subscribe Meta `messages` + `smb_message_echoes` + `history`; Cloud API cannot GET old chats |
+| Instagram DMs → CRM | Meta webhook on Admin Lambda (`/v1/webhooks/meta`, `object: instagram`); Sales → Instagram inbox; Graph import of last 20 bodies/thread; skip own profile handle from `NEXT_PUBLIC_INSTAGRAM_URL` | Subscribe Instagram `messages`; `CDK_PARAM_META_PAGE_ACCESS_TOKEN` + `CDK_PARAM_META_PAGE_ID` for history import |
+| Messenger DMs → CRM | Meta webhook on Admin Lambda (`/v1/webhooks/meta`, `object: page`); Sales → Messenger inbox; Graph import of last 20 bodies/thread | Subscribe Page `messages`; same Graph import as Instagram |
 
 ### Potential improvements
 
@@ -763,7 +763,7 @@ Meta Commerce Manager, or potentially via the Catalog API
    in coexistence mode on 2026-03-17. Three message templates created
    (`welcome_greeting`, `free_intro_invite`, `course_info_followup`).
    ~~Webhook lead capture~~: **Done** via Admin Lambda `GET`/`POST
-   /v1/whatsapp/webhook` (inbound + coexistence echoes) and Sales →
+   /v1/webhooks/whatsapp` (inbound + coexistence echoes) and Sales →
    WhatsApp. Operators still need to subscribe the Meta app to `messages`
    and `smb_message_echoes` and set the CDK webhook secrets.
 

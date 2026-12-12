@@ -22,13 +22,9 @@ from app.db.models import (
     CustomerInvoice,
     Tag,
 )
-from app.db.repositories.base import BaseRepository
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 from app.exceptions import ValidationError
 from app.services.asset_expense_tagging import CLIENT_DOCUMENT_TAG_NAME
-
-
-def _escape_like_pattern(pattern: str) -> str:
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class AssetRepository(BaseRepository[Asset]):
@@ -111,7 +107,7 @@ class AssetRepository(BaseRepository[Asset]):
                 AssetTag.asset_id == Asset.id,
             ).where(AssetTag.tag_id == tag_subq)
         if query:
-            escaped = _escape_like_pattern(query.strip())
+            escaped = escape_like_pattern(query.strip())
             pattern = f"%{escaped}%"
             statement = statement.outerjoin(
                 CustomerInvoice,

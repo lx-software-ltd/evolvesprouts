@@ -64,15 +64,17 @@ need a plan or an approval first.
   GA4 and Tag Manager.
 - [`docs/architecture/public-www-figma-pipeline.md`](docs/architecture/public-www-figma-pipeline.md):
   the Figma design pipeline.
-- [`docs/api/admin.yaml`](docs/api/admin.yaml) and
-  [`docs/api/public.yaml`](docs/api/public.yaml): the API specs.
+- [`docs/api/admin.yaml`](docs/api/admin.yaml),
+  [`docs/api/public.yaml`](docs/api/public.yaml),
+  [`docs/api/partner.yaml`](docs/api/partner.yaml), and
+  [`docs/api/webhooks.yaml`](docs/api/webhooks.yaml): the API specs.
 - [`docs/deployment/admin-web.md`](docs/deployment/admin-web.md),
   [`docs/deployment/backend.md`](docs/deployment/backend.md),
   [`docs/deployment/public-www.md`](docs/deployment/public-www.md),
   [`docs/deployment/android-play-store.md`](docs/deployment/android-play-store.md),
   and [`docs/deployment/ios-testflight.md`](docs/deployment/ios-testflight.md):
   the deployment runbooks.
-- [`docs/plans/README.md`](docs/plans/README.md): open plans.
+- [`docs/plans/README.md`](docs/plans/README.md): the plan index.
 
 ## Security
 

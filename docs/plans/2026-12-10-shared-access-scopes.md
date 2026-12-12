@@ -1,6 +1,6 @@
 # Plan: Shared access scopes
 
-**Status**: Accepted and implemented on this branch. Widening is the chosen answer to the open question.
+**Status**: Done. Widening is the chosen answer to the open question.
 **Zone**: red. The implementation was approved explicitly. Doors stay split. Authorizer placement and the Cognito allow-list are unchanged.
 
 ## Goal

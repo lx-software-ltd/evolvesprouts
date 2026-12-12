@@ -16,14 +16,9 @@ from app.db.models import (
     ServiceType,
     TrainingCourseDetails,
 )
-from app.db.repositories.base import BaseRepository
+from app.db.repositories.base import BaseRepository, escape_like_pattern
 
 ServiceDetails = TrainingCourseDetails | EventDetails | ConsultationDetails | None
-
-
-def _escape_like_pattern(pattern: str) -> str:
-    """Escape LIKE pattern special characters."""
-    return pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class ServiceRepository(BaseRepository[Service]):
@@ -62,7 +57,7 @@ class ServiceRepository(BaseRepository[Service]):
         if status is not None:
             statement = statement.where(Service.status == status)
         if search:
-            escaped = _escape_like_pattern(search.strip())
+            escaped = escape_like_pattern(search.strip())
             pattern = f"%{escaped}%"
             statement = statement.where(
                 or_(
@@ -96,7 +91,7 @@ class ServiceRepository(BaseRepository[Service]):
         if status is not None:
             statement = statement.where(Service.status == status)
         if search:
-            escaped = _escape_like_pattern(search.strip())
+            escaped = escape_like_pattern(search.strip())
             pattern = f"%{escaped}%"
             statement = statement.where(
                 or_(
