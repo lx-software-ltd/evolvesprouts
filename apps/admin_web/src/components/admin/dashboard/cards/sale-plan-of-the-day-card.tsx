@@ -354,6 +354,7 @@ export function SalePlanOfTheDayCard() {
 
             <div className='flex flex-wrap items-center justify-between gap-2'>
               <AdminTabStrip
+                hostNavToggle={false}
                 aria-label='Insight assignment filter'
                 items={[
                   { key: 'all', label: 'All' },
