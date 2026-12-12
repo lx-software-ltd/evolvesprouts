@@ -301,7 +301,7 @@ jobs:
       - name: Build debug APK
         # template:set
         working-directory: apps/evolvesprouts_app
-        shell: bash ${{ github.workspace }}/scripts/ci/build-android-apk.sh {0}
+        shell: bash ../../scripts/ci/build-android-apk.sh {0}
         # template:end
         run: flutter build apk --debug
 
