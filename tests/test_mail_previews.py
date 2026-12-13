@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
-from app.mail_previews import kit_previews, mime_previews
+from app.mail_previews import MimePreview, kit_previews, mime_previews
 from app.services import email as email_service
+from app.templates.booking_confirmation_content import BOOKING_ICS_ATTACHED_NOTE
 
 _IDS = (
     "es.contact.received",
@@ -92,18 +95,76 @@ def test_invoice_preview_does_not_import_billing() -> None:
         for item in mime_previews()
         if item.catalogue_id == "es.billing.issued-invoice"
     ]
-    assert {item.locale for item in issued} == {"en", "zh-HK", "zh-CN"}
+    assert {item.locale for item in issued} == {"en"}
+    public = [
+        item
+        for item in mime_previews()
+        if item.catalogue_id == "es.billing.public-invoice"
+    ]
+    assert {item.locale for item in public} == {"en"}
 
 
 def test_sender_matches_production_hello() -> None:
     params = json.loads(_PRODUCTION.read_text(encoding="utf-8"))
     assert params["AuthEmailFromAddress"] == "hello@evolvesprouts.com"
+    assert params["SupportEmail"] == "support@evolvesprouts.com"
     for item in mime_previews():
         message = BytesParser(policy=policy.default).parsebytes(item.raw)
         assert "hello@evolvesprouts.com" in str(message["From"])
+        assert str(message["Reply-To"]) == "hello@evolvesprouts.com"
     sign_in = kit_previews()[0]
     assert sign_in.delivery.from_address == params["AuthEmailFromAddress"]
+    assert sign_in.delivery.reply_to == params["SupportEmail"]
     assert sign_in.message.catalogue_id == "es.auth.sign-in"
+
+
+def test_shell_footer_matches_production_and_stays_on_example_com() -> None:
+    thank = {
+        "en": "Thank you,<br/>Evolve Sprouts",
+        "zh-HK": "謝謝，<br/>Evolve Sprouts",
+        "zh-CN": "谢谢，<br/>Evolve Sprouts",
+    }
+    for item in mime_previews():
+        html = _html(item)
+        assert "<p>Thank you.</p>" not in html
+        assert thank[item.locale] in html
+        assert "All rights reserved." in html
+        assert "https://example.com/instagram" in html
+        assert _hosts(html) <= {"example.com"}
+        assert "wa.me" not in html
+
+
+def test_intro_call_uses_the_booking_title_and_support_address() -> None:
+    params = json.loads(_PRODUCTION.read_text(encoding="utf-8"))
+    row = next(
+        item
+        for item in mime_previews()
+        if item.catalogue_id == "es.intro-call.confirmed" and item.locale == "en"
+    )
+    message = BytesParser(policy=policy.default).parsebytes(row.raw)
+    html = _html(row)
+    plain = _plain(row)
+    assert f"mailto:{params['SupportEmail']}" in html
+    assert params["SupportEmail"] in plain
+    assert f"{params['SupportEmail']}.Questions" not in plain
+    calendar = next(
+        part.get_content()
+        for part in message.walk()
+        if part.get_content_type() == "text/calendar"
+    )
+    assert "Let's talk about your child" in calendar
+    assert "Your free 15-minute intro call is confirmed" not in calendar
+
+
+def test_booking_preview_includes_the_calendar_note() -> None:
+    row = next(
+        item
+        for item in mime_previews()
+        if item.catalogue_id == "es.booking.confirmed" and item.variant == "en"
+    )
+    note = BOOKING_ICS_ATTACHED_NOTE["en"]
+    assert note in _html(row)
+    assert note in _plain(row)
 
 
 def test_internal_ids_are_absent() -> None:
@@ -118,6 +179,30 @@ def test_internal_ids_are_absent() -> None:
         .split()
     )
     assert listed == list(_IDS)
+
+
+def _html(item: MimePreview) -> str:
+    return _part(item, "text/html")
+
+
+def _plain(item: MimePreview) -> str:
+    return _part(item, "text/plain")
+
+
+def _part(item: MimePreview, kind: str) -> str:
+    message = BytesParser(policy=policy.default).parsebytes(item.raw)
+    return "\n".join(
+        part.get_content() for part in message.walk() if part.get_content_type() == kind
+    )
+
+
+def _hosts(html: str) -> set[str]:
+    found: set[str] = set()
+    for raw in re.findall(r"https?://[^\s<>\"']+", html):
+        host = urlsplit(raw).hostname
+        if host:
+            found.add(host.lower())
+    return found
 
 
 def _export_main() -> None:
