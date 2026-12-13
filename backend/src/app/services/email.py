@@ -1,4 +1,3 @@
-# ruff: noqa: E402
 # isort: skip_file
 """SES email sending helpers."""
 
@@ -87,27 +86,26 @@ def send_mime_email_with_optional_attachments(
                 return False
             to_list = redirected
             safe_subject = clip("[staging] " + safe_subject, 120)
-        root = _customer_mime(
+        environment = "production" if is_production() else "staging"
+        raw = build_customer_mime(
+            source=source,
+            to_addresses=to_list,
+            subject=safe_subject,
             body_text=body_text,
             body_html=body_html,
+            catalogue_id=catalogue_id,
+            environment=environment,
             inline_image_cid=inline_image_cid,
             png_bytes=png_bytes,
             inline_filename=inline_filename,
             attachments=attachments,
-        )
-        _stamp_customer_headers(
-            root,
-            source=source,
             from_name=from_name,
-            to_list=to_list,
-            subject=safe_subject,
-            catalogue_id=catalogue_id,
-            reply_to=reply_to or source,
+            reply_to=reply_to,
         )
         response = get_ses_client().send_raw_email(
             Source=source,
             Destinations=to_list,
-            RawMessage={"Data": root.as_bytes()},
+            RawMessage={"Data": raw},
         )
     except MailKitError:
         logger.warning(
@@ -147,6 +145,44 @@ def send_mime_email_with_optional_attachments(
         },
     )
     return True
+
+
+def build_customer_mime(
+    *,
+    source: str,
+    to_addresses: Iterable[str],
+    subject: str,
+    body_text: str,
+    body_html: str,
+    catalogue_id: str,
+    environment: str,
+    inline_image_cid: str | None = None,
+    png_bytes: bytes | None = None,
+    inline_filename: str = "fps-qr.png",
+    attachments: Iterable[tuple[str, str, bytes]] | None = None,
+    from_name: str = "Evolve Sprouts",
+    reply_to: str | None = None,
+) -> bytes:
+    """Return the MIME bytes ``send_mime_email_with_optional_attachments`` hands to SES."""
+    root = _customer_mime(
+        body_text=body_text,
+        body_html=body_html,
+        inline_image_cid=inline_image_cid,
+        png_bytes=png_bytes,
+        inline_filename=inline_filename,
+        attachments=attachments,
+    )
+    _stamp_customer_headers(
+        root,
+        source=source,
+        from_name=from_name,
+        to_list=list(to_addresses),
+        subject=subject,
+        catalogue_id=catalogue_id,
+        reply_to=reply_to or source,
+        environment=environment,
+    )
+    return root.as_bytes()
 
 
 def _strip_subject_marks(value: str) -> tuple[str, bool]:
@@ -214,10 +250,10 @@ def _stamp_customer_headers(
     subject: str,
     catalogue_id: str,
     reply_to: str,
+    environment: str,
 ) -> None:
     domain = source.split("@", 1)[-1] or "localhost"
     message_id = make_msgid(domain=domain)
-    environment = "production" if is_production() else "staging"
     root["Subject"] = subject
     root["From"] = formataddr((from_name, source))
     root["To"] = ", ".join(to_list)

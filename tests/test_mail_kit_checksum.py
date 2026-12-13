@@ -17,6 +17,7 @@ KIT_FILES = (
     "render.py",
     "build.py",
     "send.py",
+    "preview.py",
 )
 
 

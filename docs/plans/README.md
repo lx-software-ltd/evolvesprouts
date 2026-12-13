@@ -6,6 +6,7 @@ Green work does not need a file here. Summarise it in the pull request.
 
 | File | What it covers |
 | --- | --- |
+| [`2026-12-13-mail-preview-registry.md`](2026-12-13-mail-preview-registry.md) | Fictional previews for the Evolve Sprouts customer catalogue |
 | [`2026-12-12-shared-meta-hub-signature.md`](2026-12-12-shared-meta-hub-signature.md) | One X-Hub-Signature-256 check for the Meta and WhatsApp webhooks |
 | [`2026-12-12-shared-like-escape.md`](2026-12-12-shared-like-escape.md) | One LIKE escape helper for the nine identical repository copies |
 | [`2026-12-12-ses-template-manager-throttle.md`](2026-12-12-ses-template-manager-throttle.md) | SES template manager retries throttled writes |
