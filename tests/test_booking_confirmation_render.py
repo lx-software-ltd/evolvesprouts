@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from app.templates.booking_confirmation_content import FREE_TOTAL_LABEL
-
 from app.templates.booking_confirmation_render import (
-    build_booking_confirmation_ics,
     booking_confirmation_template_merge_data,
+    build_booking_confirmation_ics,
     intro_call_confirmation_template_merge_data,
     render_booking_confirmation_email,
     render_intro_call_confirmation_email,
@@ -549,7 +548,7 @@ def test_substitute_shell_placeholders_replaces_logo_and_footer() -> None:
             "footer_block_html": "<p>Footer</p>",
         },
     )
-    assert "https://cdn.example/logo.png" in out
+    assert "cid:es-logo" in out
     assert "https://site.example/en/" in out
     assert "<p>Footer</p>" in out
 

@@ -5,7 +5,11 @@ from email import policy
 from email.parser import BytesParser
 from typing import Any
 
-from app.services.email import send_mime_email_with_optional_attachments
+from app.services.email import (
+    build_customer_mime,
+    send_mime_email_with_optional_attachments,
+)
+from app.templates.ses.email_shell import shell_logo_png
 
 
 def test_send_mime_email_with_optional_attachments_mixed_inline_png_and_ics(
@@ -103,3 +107,28 @@ def test_send_mime_email_with_optional_attachments_ics_only_no_png(
     assert alt.get_content_subtype() == "alternative"
     ical = mixed_children[1]
     assert ical.get_content_type() == "text/calendar"
+
+
+def test_customer_mime_inlines_the_shell_logo_beside_the_fps_image() -> None:
+    tiny_png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    raw = build_customer_mime(
+        source="hello@example.com",
+        to_addresses=["you@example.com"],
+        subject="Booking",
+        body_text="plain",
+        body_html='<img src="cid:es-logo"/><img src="cid:fps_qr"/>',
+        catalogue_id="es.booking.confirmed",
+        environment="production",
+        inline_image_cid="fps_qr",
+        png_bytes=tiny_png,
+    )
+    root = BytesParser(policy=policy.default).parsebytes(raw)
+    images = {
+        (part.get("Content-ID") or "").strip("<>"): part.get_payload(decode=True)
+        for part in root.walk()
+        if part.get_content_type() == "image/png"
+    }
+    assert images["es-logo"] == shell_logo_png()
+    assert images["fps_qr"] == tiny_png

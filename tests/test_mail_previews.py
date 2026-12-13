@@ -167,6 +167,28 @@ def test_booking_preview_includes_the_calendar_note() -> None:
     assert note in _plain(row)
 
 
+def test_shell_shows_the_title_and_inlines_the_picture() -> None:
+    brand_line = (
+        '<p style="margin:0 0 8px;font-size:13px;line-height:1.4;font-weight:600;">'
+        "Evolve Sprouts</p>"
+    )
+    for item in mime_previews():
+        html = _html(item)
+        assert brand_line not in html
+        assert "cid:es-logo" in html
+        assert "<h1 " in html
+        message = BytesParser(policy=policy.default).parsebytes(item.raw)
+        logos = [
+            part
+            for part in message.walk()
+            if (part.get("Content-ID") or "").strip("<>") == "es-logo"
+        ]
+        assert len(logos) == 1
+        assert logos[0].get_content_type() == "image/png"
+        payload = logos[0].get_payload(decode=True)
+        assert isinstance(payload, bytes) and payload.startswith(b"\x89PNG")
+
+
 def test_internal_ids_are_absent() -> None:
     present = {item.catalogue_id for item in mime_previews()}
     present.add(kit_previews()[0].message.catalogue_id)
