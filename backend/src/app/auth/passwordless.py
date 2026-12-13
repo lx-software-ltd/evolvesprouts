@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 # isort: skip_file
 """Passwordless Cognito custom auth helpers."""
 

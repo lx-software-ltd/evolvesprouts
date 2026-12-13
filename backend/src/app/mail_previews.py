@@ -1,3 +1,5 @@
+# ruff: noqa: E402
+# isort: skip_file
 """Fictional customer previews for the mail-preview action.
 
 Stored templates stay stored templates. Each row is the MIME
@@ -5,7 +7,6 @@ Stored templates stay stored templates. Each row is the MIME
 message. Nothing here calls SES.
 """
 
-# isort: skip_file
 from __future__ import annotations
 
 import base64

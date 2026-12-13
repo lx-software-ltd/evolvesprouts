@@ -11,17 +11,27 @@ _SRC = Path(__file__).resolve().parents[2] / "backend" / "src"
 
 
 def main() -> None:
-    sys.path.insert(0, str(_SRC))
-    sys.path.insert(0, str(_SRC / "app"))
-    from app.mail_previews import kit_previews, mime_previews
-    from mail_kit.preview import export
+    added: list[str] = []
+    for entry in (str(_SRC / "app"), str(_SRC)):
+        if entry not in sys.path:
+            sys.path.insert(0, entry)
+            added.append(entry)
+    try:
+        from app.mail_previews import kit_previews, mime_previews
+        from mail_kit.preview import export
 
-    out = os.environ.get("MAIL_PREVIEW_OUT", "").strip()
-    if not out:
-        raise SystemExit("MAIL_PREVIEW_OUT is missing.")
-    directory = Path(out)
-    export(kit_previews(), directory, product="Evolve Sprouts")
-    _add_mime(directory, mime_previews())
+        out = os.environ.get("MAIL_PREVIEW_OUT", "").strip()
+        if not out:
+            raise SystemExit("MAIL_PREVIEW_OUT is missing.")
+        directory = Path(out)
+        export(kit_previews(), directory, product="Evolve Sprouts")
+        _add_mime(directory, mime_previews())
+    finally:
+        for entry in added:
+            try:
+                sys.path.remove(entry)
+            except ValueError:
+                pass
 
 
 def _add_mime(directory: Path, rows: list) -> None:

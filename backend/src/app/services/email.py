@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 # isort: skip_file
 """SES email sending helpers."""
 
