@@ -24,6 +24,7 @@ import { hashDirectory, hashFile, hashValue } from "./cdk-source-hash";
 import { DatabaseConstruct, PythonLambdaFactory, STANDARD_LOG_RETENTION } from "./constructs";
 import { MessagingNestedStack } from "./messaging-stack";
 import { ASSET_SHARE_PATH_REWRITE_FUNCTION } from "./asset-share-path-rewrite";
+import { defineMailPreviewRole } from "./mail-preview-role";
 import { sesVerifiedAddressAndDomainIdentityArns } from "./ses-identity-arns";
 
 // The custom-domain prod mapping still uses this stage. Share links do not.
@@ -790,6 +791,18 @@ export class ApiStack extends cdk.Stack {
       description:
         "SES-verified sender email address for access request notifications. " +
         "Can be the same as SupportEmail.",
+    });
+    const mailPreviewTo = new cdk.CfnParameter(this, "MailPreviewTo", {
+      type: "String",
+      noEcho: true,
+      default: "",
+      description:
+        "Test inbox for the customer mail preview. The preview role may send only to this address. Empty matches no recipient. Repository secret CDK_PARAM_MAIL_PREVIEW_TO.",
+    });
+    defineMailPreviewRole(this, {
+      mailPreviewTo,
+      sesSenderEmail,
+      authEmailFromAddress,
     });
     const salesRecapDisplayTimezone = new cdk.CfnParameter(
       this,

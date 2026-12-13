@@ -104,6 +104,8 @@ jobs:
           account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           region: ${{ steps.region.outputs.region }}
         # template:set
+        env:
+          CDK_PARAM_MAIL_PREVIEW_TO: ${{ secrets.CDK_PARAM_MAIL_PREVIEW_TO }}
         # template:end
 
   pull-request:
@@ -193,4 +195,6 @@ jobs:
           account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           region: ${{ steps.region.outputs.region }}
         # template:set
+        env:
+          CDK_PARAM_MAIL_PREVIEW_TO: ${{ secrets.CDK_PARAM_MAIL_PREVIEW_TO }}
         # template:end

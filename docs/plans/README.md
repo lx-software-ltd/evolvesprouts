@@ -6,6 +6,7 @@ Green work does not need a file here. Summarise it in the pull request.
 
 | File | What it covers |
 | --- | --- |
+| [`2026-12-13-mail-preview-role.md`](2026-12-13-mail-preview-role.md) | Send-only role for the Evolve Sprouts mail preview |
 | [`2026-12-13-mail-preview-registry.md`](2026-12-13-mail-preview-registry.md) | Fictional previews for the Evolve Sprouts customer catalogue |
 | [`2026-12-12-shared-meta-hub-signature.md`](2026-12-12-shared-meta-hub-signature.md) | One X-Hub-Signature-256 check for the Meta and WhatsApp webhooks |
 | [`2026-12-12-shared-like-escape.md`](2026-12-12-shared-like-escape.md) | One LIKE escape helper for the nine identical repository copies |

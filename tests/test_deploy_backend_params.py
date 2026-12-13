@@ -184,3 +184,17 @@ def test_inbound_sender_patterns_come_from_the_secret() -> None:
         "InboundInvoiceAllowedSenderPatterns",
         "billing@example.com",
     ) in rows
+
+
+def test_mail_preview_inbox_comes_from_the_secret() -> None:
+    expression = _deploy_step_env()["CDK_PARAM_MAIL_PREVIEW_TO"]
+    assert _GITHUB_REF.findall(expression) == [("secrets", "CDK_PARAM_MAIL_PREVIEW_TO")]
+    params = json.loads(PARAMS.read_text(encoding="utf-8"))
+    assert params["MailPreviewTo"] == "<FROM_GITHUB_SECRET: CDK_PARAM_MAIL_PREVIEW_TO>"
+    rows = resolve(
+        BACKEND_STACK,
+        {"CDK_PARAM_MAIL_PREVIEW_TO": "inbox@example.com"},
+    )
+    assert (BACKEND_STACK, "MailPreviewTo", "inbox@example.com") in rows
+    omitted = resolve(BACKEND_STACK, {})
+    assert all(row[1] != "MailPreviewTo" for row in omitted)
