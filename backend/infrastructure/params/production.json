@@ -12,6 +12,7 @@
   "GoogleClientId": "822279592510-c6077uhglqlb64pr078culjvs1bfs9vd.apps.googleusercontent.com",
   "GoogleClientSecret": "<FROM_GITHUB_SECRET: CDK_PARAM_GOOGLE_CLIENT_SECRET>",
   "AuthEmailFromAddress": "hello@evolvesprouts.com",
+  "MailPreviewTo": "<FROM_GITHUB_SECRET: CDK_PARAM_MAIL_PREVIEW_TO>",
   "LoginLinkBaseUrl": "",
   "MaxChallengeAttempts": "3",
   "PublicApiKeyValue": "<FROM_GITHUB_SECRET: CDK_PARAM_PUBLIC_API_KEY_VALUE>",
