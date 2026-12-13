@@ -70,7 +70,8 @@ jobs:
           senders: |
             hello@evolvesprouts.com
           link-hosts: ""
-          allowed-addresses: ""
+          allowed-addresses: |
+            support@evolvesprouts.com
           # template:end
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -107,5 +108,6 @@ jobs:
           senders: |
             hello@evolvesprouts.com
           link-hosts: ""
-          allowed-addresses: ""
+          allowed-addresses: |
+            support@evolvesprouts.com
           # template:end

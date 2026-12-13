@@ -822,7 +822,7 @@ def render_intro_call_confirmation_email(
         INTRO_CALL_CANCEL_FOOTER_PLAIN.get(loc, INTRO_CALL_CANCEL_FOOTER_PLAIN["en"]),
     ]
     if support_plain:
-        plain_lines.append(support_plain)
+        plain_lines.append(support_plain + "\n\n")
     if esc_faq:
         plain_lines.append(
             _questions_line_plain(loc, whatsapp_url.strip(), faq_url.strip())

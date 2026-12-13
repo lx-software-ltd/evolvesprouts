@@ -3,11 +3,11 @@
 **Status**: Done
 **Zone**: yellow
 
-The owner said on 13 Dec 2026: "What's left is Evolve Sprouts (registry, send-only role, then the same GitHub settings). Finding Alpha stays out. ... do both (evolve sprouts and optional)." That sentence is the approval for this registry and for the red send-only role that follows it. This file covers the registry. The role has its own plan.
+On 13 Dec 2026 the instruction was to do both Evolve Sprouts and the optional live ticket send. Finding Alpha stays out. The list that came with that instruction was the registry, the send-only role, then the same GitHub settings. "Optional" is the live Siu Tin Dei ticket send. This pull request does not send it: this VM cannot call the production admin Lambda. That instruction is the approval for this registry and for the red pin move in `deploy-*.yml` and `verify-rulesets.yml`. The role has its own plan.
 
 ## Goal
 
-Write one fictional preview for each customer catalogue id, in each locale the template already has, plus one long booking variant. The export writes the MIME the send path would hand to SES in staging. The mail-preview workflow renders those files and does not send on a pull request.
+Write one fictional preview for each customer catalogue id, in each locale the send path already uses, plus one long booking variant. Invoice mail is English only, because `send_invoice_email` always uses `DEFAULT_INVOICE_EMAIL_LOCALE`. The shell footer comes from `merge_transactional_shell_template_data`, with links rewritten to `example.com`. The export writes the MIME the send path would hand to SES in staging. The mail-preview workflow renders those files and does not send on a pull request.
 
 ## Non-goals
 
@@ -15,7 +15,7 @@ Write one fictional preview for each customer catalogue id, in each locale the t
 - Internal catalogue ids (`es.contact.inquiry`, `es.website.recap`, `es.sales.lead-assigned`).
 - Editing `customer_billing.py` or `customer_invoice_pdf.py`. The invoice preview calls `render_invoice_email` and attaches a placeholder PDF.
 - The send-only role, the `MailPreviewTo` parameter, and the GitHub environment. Those are the next change.
-- A live production send. That stays on Siu Tin Dei.
+- The optional live Siu Tin Dei ticket send.
 
 ## Files
 
