@@ -26,6 +26,7 @@ from mail_kit.textutil import clip
 from app.services.mail_retry import mail_failure_is_retryable
 
 from app.services.aws_clients import get_ses_client
+from app.templates.ses.email_shell import SHELL_LOGO_CID, shell_logo_png
 from app.utils.deployment import is_production
 from app.utils.logging import get_logger
 
@@ -203,15 +204,18 @@ def _customer_mime(
     alt = MIMEMultipart("alternative")
     alt.attach(MIMEText(body_text, "plain", "utf-8"))
     alt.attach(MIMEText(body_html, "html", "utf-8"))
+    images = _inline_images(
+        body_html,
+        inline_image_cid=inline_image_cid,
+        png_bytes=png_bytes,
+        inline_filename=inline_filename,
+    )
     body_root: Message
-    if png_bytes:
+    if images:
         related = MIMEMultipart("related")
         related.attach(alt)
-        image = MIMEImage(png_bytes, _subtype="png")
-        cid = (inline_image_cid or "inline").strip()
-        image.add_header("Content-ID", f"<{cid}>")
-        image.add_header("Content-Disposition", "inline", filename=inline_filename)
-        related.attach(image)
+        for image in images:
+            related.attach(image)
         body_root = related
     else:
         body_root = alt
@@ -223,6 +227,35 @@ def _customer_mime(
     for filename, content_type, payload in file_parts:
         root.attach(_attachment_part(filename, content_type, payload))
     return root
+
+
+def _inline_images(
+    body_html: str,
+    *,
+    inline_image_cid: str | None,
+    png_bytes: bytes | None,
+    inline_filename: str,
+) -> list[MIMEImage]:
+    """Header picture first, then any caller image such as the FPS code."""
+    images: list[MIMEImage] = []
+    if f"cid:{SHELL_LOGO_CID}" in body_html:
+        images.append(_inline_png(shell_logo_png(), SHELL_LOGO_CID, "logo.png"))
+    if png_bytes:
+        images.append(
+            _inline_png(
+                png_bytes,
+                (inline_image_cid or "inline").strip(),
+                inline_filename,
+            )
+        )
+    return images
+
+
+def _inline_png(payload: bytes, cid: str, filename: str) -> MIMEImage:
+    image = MIMEImage(payload, _subtype="png")
+    image.add_header("Content-ID", f"<{cid}>")
+    image.add_header("Content-Disposition", "inline", filename=filename)
+    return image
 
 
 def _attachment_part(filename: str, content_type: str, payload: bytes) -> Message:

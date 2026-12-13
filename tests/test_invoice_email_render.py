@@ -46,7 +46,7 @@ def test_render_invoice_email_en_includes_branded_shell_and_summary() -> None:
     assert "HK$400.00" in html_doc
     assert "8 September 2026" in html_doc
     assert "A PDF of this invoice is attached." in html_doc
-    assert "{{logo_url}}" in html_doc
+    assert "cid:es-logo" in html_doc
     assert "{{{footer_block_html}}}" in html_doc
     assert "Please find invoice INV-2026-0001 attached as a PDF." in plain
     assert "Balance due: HK$400.00" in plain
@@ -95,7 +95,7 @@ def test_substitute_shell_placeholders_fills_invoice_shell() -> None:
             "footer_block_html": "<p>Thank you</p>",
         },
     )
-    assert "https://example.com/logo.png" in out
+    assert "cid:es-logo" in out
     assert "<p>Thank you</p>" in out
     assert "{{logo_url}}" not in out
 

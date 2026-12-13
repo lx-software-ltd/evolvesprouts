@@ -40,7 +40,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-app = ["assets/invoice/*.png"]
+app = ["assets/invoice/*.png", "templates/ses/logo.png"]
 
 [tool.ruff]
 line-length = 88
