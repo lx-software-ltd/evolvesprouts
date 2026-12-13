@@ -23,16 +23,14 @@ const GITHUB_OIDC_HOST = "token.actions.githubusercontent.com";
  * `ForAllValues` matches a request that omits `ses:Recipients`. `Null`
  * false makes that key required, so a request with no recipient fails.
  *
- * The From addresses are the customer sender (`hello@`) and the notice
- * sender (`no-reply@`). The preview workflow lists `hello@`, which is
- * the From on every customer preview. If a preview uses an address this
- * list does not contain, SES denies the send.
+ * The From address is the customer sender (`hello@`). Every customer
+ * preview uses that address. The notice sender (`no-reply@`) is not on
+ * this role. If a preview uses another address, SES denies the send.
  */
 export function defineMailPreviewRole(
   scope: cdk.Stack,
   input: {
     readonly mailPreviewTo: cdk.CfnParameter;
-    readonly sesSenderEmail: cdk.CfnParameter;
     readonly authEmailFromAddress: cdk.CfnParameter;
   },
 ): iam.Role {
@@ -60,10 +58,7 @@ export function defineMailPreviewRole(
         resources: ["*"],
         conditions: {
           StringEquals: {
-            "ses:FromAddress": [
-              input.sesSenderEmail.valueAsString,
-              input.authEmailFromAddress.valueAsString,
-            ],
+            "ses:FromAddress": input.authEmailFromAddress.valueAsString,
           },
           "ForAllValues:StringEquals": {
             "ses:Recipients": [input.mailPreviewTo.valueAsString],

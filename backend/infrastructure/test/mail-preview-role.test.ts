@@ -57,9 +57,9 @@ function main(): void {
     "ForAllValues:StringEquals": { "ses:Recipients": unknown };
     Null: { "ses:Recipients": string };
   };
-  const from = JSON.stringify(condition.StringEquals["ses:FromAddress"]);
-  if (!from.includes("SesSenderEmail") || !from.includes("AuthEmailFromAddress")) {
-    throw new Error(`preview From is ${from}`);
+  const from = condition.StringEquals["ses:FromAddress"];
+  if (JSON.stringify(from) !== JSON.stringify({ Ref: "AuthEmailFromAddress" })) {
+    throw new Error(`preview From is ${JSON.stringify(from)}`);
   }
   const recipients = condition["ForAllValues:StringEquals"]["ses:Recipients"];
   if (JSON.stringify(recipients) !== JSON.stringify([{ Ref: "MailPreviewTo" }])) {

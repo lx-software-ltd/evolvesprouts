@@ -801,7 +801,6 @@ export class ApiStack extends cdk.Stack {
     });
     defineMailPreviewRole(this, {
       mailPreviewTo,
-      sesSenderEmail,
       authEmailFromAddress,
     });
     const salesRecapDisplayTimezone = new cdk.CfnParameter(

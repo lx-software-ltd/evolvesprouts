@@ -62,11 +62,13 @@ For the OIDC provider itself, add the same tags:
 
 ### Environment `mail-preview`
 
-Create this environment before setting `MAIL_PREVIEW_ROLE_NAME`:
+Do these in order. Create the environment before setting `MAIL_PREVIEW_ROLE_NAME`:
 
 https://github.com/lx-software-ltd/evolvesprouts/settings/environments
 
-Deployment branch: `main` only. No required reviewers. If the environment does not exist, the first workflow job that names it creates one with no branch rule.
+1. Create the environment. Deployment branch: `main` only. No required reviewers. If the environment does not exist, the first workflow job that names it creates one with no branch rule.
+2. Set the repository secret `CDK_PARAM_MAIL_PREVIEW_TO` to the test inbox before the Deploy Backend run that creates the role. The parameter is not in `pass-empty`. An empty value is omitted, the role matches no recipient, and the first send is denied. Set the secret and run Deploy Backend again to replace a role that deployed that way.
+3. After that deploy, set the repository variable `MAIL_PREVIEW_ROLE_NAME` to `EvolveSproutsMailPreviewRole`. Empty skips the send job.
 
 | Name | Kind | Purpose |
 |------|------|---------|
@@ -77,7 +79,7 @@ The role trusts only `repo:lx-software-ltd@321652495/evolvesprouts@1154094921:en
 
 To change the inbox, update the secret and run Deploy Backend. Deleting the secret leaves the deployed address in place. Unset `MAIL_PREVIEW_ROLE_NAME` to stop sends. `noEcho` hides the value in CloudFormation events. Anyone in the account who can read IAM can still read the address in the role policy.
 
-The policy allows From `SesSenderEmail` and `AuthEmailFromAddress`. The preview workflow lists `hello@evolvesprouts.com` as `senders`. Customer previews use that address. If a preview uses an address the role does not allow, SES denies the send.
+The policy allows From `AuthEmailFromAddress` (`hello@evolvesprouts.com`). Customer previews use that address. The notice sender `SesSenderEmail` is not on this role. If a preview uses another address, SES denies the send.
 
 ## GitHub Actions configuration
 
