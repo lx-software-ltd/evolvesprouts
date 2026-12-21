@@ -12,7 +12,7 @@ dependencies = [
   "boto3==1.44.23",
   "pyjwt[crypto]==2.15.1",
   "pydantic==2.14.4",
-  "psycopg[binary]==3.3.9",
+  "psycopg[binary]==3.3.10",
   "sqlalchemy==2.1.10",
   "phonenumbers==9.0.45",
   "reportlab==5.1.3",
