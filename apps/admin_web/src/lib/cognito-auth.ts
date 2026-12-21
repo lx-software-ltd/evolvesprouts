@@ -1,9 +1,7 @@
 import {
-  AuthenticationDetails,
-  CognitoUser,
-  CognitoUserAttribute,
-  CognitoUserPool,
-  CognitoUserSession,
+  CognitoAuth,
+  UsernameExistsException,
+  type StorageAdapter,
 } from 'amazon-cognito-identity-js';
 
 import { appConfig } from './config';
@@ -15,7 +13,32 @@ export interface PasswordlessTokens {
   expiresAt: number;
 }
 
-function getUserPool() {
+export interface PasswordlessSession {
+  username: string;
+  auth: CognitoAuth;
+  storage: Map<string, string>;
+}
+
+function createMemoryStorage(): {
+  storage: Map<string, string>;
+  adapter: StorageAdapter;
+} {
+  const storage = new Map<string, string>();
+  return {
+    storage,
+    adapter: {
+      getItem: async (key) => storage.get(key) ?? null,
+      setItem: async (key, value) => {
+        storage.set(key, value);
+      },
+      removeItem: async (key) => {
+        storage.delete(key);
+      },
+    },
+  };
+}
+
+function getClientConfig() {
   const userPoolId = appConfig.cognitoUserPoolId.trim();
   const clientId = appConfig.cognitoClientId.trim();
 
@@ -23,102 +46,101 @@ function getUserPool() {
     throw new Error('Cognito User Pool ID or Client ID is not configured.');
   }
 
-  return new CognitoUserPool({
-    UserPoolId: userPoolId,
-    ClientId: clientId,
+  return { userPoolId, clientId };
+}
+
+function createAuth(adapter: StorageAdapter): CognitoAuth {
+  const { userPoolId, clientId } = getClientConfig();
+  return new CognitoAuth({
+    userPoolId,
+    clientId,
+    tokenStorage: adapter,
   });
 }
 
-function sessionToTokens(session: CognitoUserSession): PasswordlessTokens {
-  const accessToken = session.getAccessToken();
-  const idToken = session.getIdToken();
-  const refreshToken = session.getRefreshToken();
+function readRefreshToken(
+  storage: Map<string, string>,
+  clientId: string,
+  username: string,
+): string | undefined {
+  const lastAuthUser =
+    storage.get(`CognitoIdentityServiceProvider.${clientId}.LastAuthUser`) ??
+    username;
+  return (
+    storage.get(
+      `CognitoIdentityServiceProvider.${clientId}.${lastAuthUser}.refreshToken`,
+    ) ?? undefined
+  );
+}
+
+export async function initiatePasswordlessSignIn(
+  email: string,
+): Promise<PasswordlessSession> {
+  const username = email.toLowerCase().trim();
+  const { adapter, storage } = createMemoryStorage();
+  const auth = createAuth(adapter);
+  const result = await auth.signIn({
+    username,
+    options: { authFlowType: 'CUSTOM_WITHOUT_SRP' },
+  });
+
+  if (result.isSignedIn) {
+    throw new Error('Unexpected authentication success without challenge.');
+  }
+  if (result.nextStep.signInStep !== 'CONFIRM_SIGN_IN_WITH_CUSTOM_CHALLENGE') {
+    throw new Error('Unexpected sign-in step.');
+  }
+
+  return { username, auth, storage };
+}
+
+export async function respondToPasswordlessChallenge(
+  session: PasswordlessSession,
+  code: string,
+): Promise<PasswordlessTokens> {
+  const result = await session.auth.confirmSignIn({
+    challengeResponse: code.trim(),
+  });
+  if (!result.isSignedIn) {
+    throw new Error('Invalid code. Please try again.');
+  }
+
+  const { tokens } = await session.auth.fetchAuthSession();
+  if (!tokens?.accessToken || !tokens.idToken) {
+    throw new Error('Cognito did not return a session.');
+  }
+
+  const expiresAt = Number(tokens.accessToken.payload.exp) * 1000;
+  const { clientId } = getClientConfig();
 
   return {
-    accessToken: accessToken.getJwtToken(),
-    idToken: idToken.getJwtToken(),
-    refreshToken: refreshToken?.getToken(),
-    expiresAt: accessToken.getExpiration() * 1000,
+    accessToken: tokens.accessToken.toString(),
+    idToken: tokens.idToken.toString(),
+    refreshToken: readRefreshToken(session.storage, clientId, session.username),
+    expiresAt,
   };
 }
 
-export function initiatePasswordlessSignIn(email: string): Promise<CognitoUser> {
-  return new Promise((resolve, reject) => {
-    const userPool = getUserPool();
+export async function signUpPasswordlessUser(email: string): Promise<void> {
+  const username = email.toLowerCase().trim();
+  const { adapter } = createMemoryStorage();
+  const auth = createAuth(adapter);
 
-    const cognitoUser = new CognitoUser({
-      Username: email.toLowerCase().trim(),
-      Pool: userPool,
+  try {
+    await auth.signUp({
+      username,
+      password: generateSecurePassword(),
+      options: { userAttributes: { email: username } },
     });
-
-    const authDetails = new AuthenticationDetails({
-      Username: email.toLowerCase().trim(),
-    });
-
-    cognitoUser.setAuthenticationFlowType('CUSTOM_AUTH');
-
-    cognitoUser.initiateAuth(authDetails, {
-      onSuccess: () => {
-        reject(new Error('Unexpected authentication success without challenge.'));
-      },
-      onFailure: (error) => {
-        reject(error);
-      },
-      customChallenge: () => {
-        resolve(cognitoUser);
-      },
-    });
-  });
-}
-
-export function respondToPasswordlessChallenge(
-  cognitoUser: CognitoUser,
-  code: string,
-): Promise<PasswordlessTokens> {
-  return new Promise((resolve, reject) => {
-    cognitoUser.sendCustomChallengeAnswer(code.trim(), {
-      onSuccess: (session) => {
-        resolve(sessionToTokens(session));
-      },
-      onFailure: (error) => {
-        reject(error);
-      },
-      customChallenge: () => {
-        reject(new Error('Invalid code. Please try again.'));
-      },
-    });
-  });
-}
-
-export function signUpPasswordlessUser(email: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const userPool = getUserPool();
-    const normalizedEmail = email.toLowerCase().trim();
-    const randomPassword = generateSecurePassword();
-
-    const emailAttribute = new CognitoUserAttribute({
-      Name: 'email',
-      Value: normalizedEmail,
-    });
-
-    userPool.signUp(
-      normalizedEmail,
-      randomPassword,
-      [emailAttribute],
-      [],
-      (error) => {
-        if (error) {
-          if (error.name === 'UsernameExistsException') {
-            resolve();
-            return;
-          }
-          reject(error);
-          return;
-        }
-        resolve();
-      },
-    );
-  });
+  } catch (error) {
+    if (
+      error instanceof UsernameExistsException ||
+      (error instanceof Error && error.name === 'UsernameExistsException')
+    ) {
+      return;
+    }
+    throw error;
+  }
 }
 
 function generateSecurePassword() {

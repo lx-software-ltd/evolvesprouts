@@ -1,6 +1,5 @@
 'use client';
 
-import type { CognitoUser } from 'amazon-cognito-identity-js';
 import type { ReactNode } from 'react';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
@@ -19,6 +18,7 @@ import {
   initiatePasswordlessSignIn,
   respondToPasswordlessChallenge,
   signUpPasswordlessUser,
+  type PasswordlessSession,
 } from '../lib/cognito-auth';
 import { getConfigErrors } from '../lib/config';
 
@@ -62,7 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     useState<PasswordlessStatus>('idle');
   const [passwordlessError, setPasswordlessError] = useState('');
   const [passwordlessEmail, setPasswordlessEmail] = useState('');
-  const [cognitoUser, setCognitoUser] = useState<CognitoUser | null>(null);
+  const [passwordlessSession, setPasswordlessSession] =
+    useState<PasswordlessSession | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -148,8 +149,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       await signUpPasswordlessUser(normalizedEmail);
-      const nextCognitoUser = await initiatePasswordlessSignIn(normalizedEmail);
-      setCognitoUser(nextCognitoUser);
+      const nextSession = await initiatePasswordlessSignIn(normalizedEmail);
+      setPasswordlessSession(nextSession);
       setPasswordlessStatus('challenge');
     } catch (sendError) {
       const message =
@@ -163,7 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const verifyPasswordlessCode = useCallback(
     async (code: string) => {
-      if (!cognitoUser) {
+      if (!passwordlessSession) {
         setPasswordlessError('Session expired. Please request a new code.');
         setPasswordlessStatus('error');
         return;
@@ -180,7 +181,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPasswordlessStatus('verifying');
 
       try {
-        const tokens = await respondToPasswordlessChallenge(cognitoUser, trimmedCode);
+        const tokens = await respondToPasswordlessChallenge(
+          passwordlessSession,
+          trimmedCode,
+        );
         await storeTokensFromPasswordless(tokens);
         const profile = getUserProfile({
           accessToken: tokens.accessToken,
@@ -194,7 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           hasStaffAdminAccess(profile.groups) ? 'authenticated' : 'authenticated_no_access'
         );
         setPasswordlessStatus('idle');
-        setCognitoUser(null);
+        setPasswordlessSession(null);
         setPasswordlessEmail('');
       } catch (verifyError) {
         const message =
@@ -203,14 +207,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setPasswordlessStatus('challenge');
       }
     },
-    [cognitoUser]
+    [passwordlessSession]
   );
 
   const resetPasswordless = useCallback(() => {
     setPasswordlessStatus('idle');
     setPasswordlessError('');
     setPasswordlessEmail('');
-    setCognitoUser(null);
+    setPasswordlessSession(null);
   }, []);
 
   const value = useMemo<AuthContextValue>(
