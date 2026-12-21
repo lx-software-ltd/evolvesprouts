@@ -270,8 +270,9 @@ Lambdas or NAT Gateway.
 
 Routine Dependabot updates land as one batch pull request.
 `.github/workflows/dependabot-batch.yml` opens it. The owner merges it
-with a merge commit. A workflow change, a major update, and the
-`actions-pin` group stay single pull requests. This repository does not
+with a merge commit. A workflow change and a major update stay single
+pull requests. GitHub Actions pins and the matching pre-commit rev land
+together in the `actions-and-hooks` group. This repository does not
 ask Dependabot to merge.
 
 **Dependabot commands:**
