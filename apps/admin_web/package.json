@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",
-    "amazon-cognito-identity-js": "^6.3.22",
+    "amazon-cognito-identity-js": "^10.0.2",
     "clsx": "^2.1.1",
     "libphonenumber-js": "^1.13.18",
     "next": "^16.5.1",
