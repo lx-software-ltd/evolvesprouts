@@ -6,6 +6,7 @@ Green work does not need a file here. Summarise it in the pull request.
 
 | File | What it covers |
 | --- | --- |
+| [`2026-12-22-amplify-lockfile.md`](2026-12-22-amplify-lockfile.md) | Record the Dart 3.14 lockfile bound after the Amplify 2.17.0 bump |
 | [`2026-12-22-dependabot-ci.md`](2026-12-22-dependabot-ci.md) | Keep Dependabot CI green across pin, lockfile, and test drift |
 | [`2026-12-13-mail-preview-role.md`](2026-12-13-mail-preview-role.md) | Send-only role for the Evolve Sprouts mail preview |
 | [`2026-12-13-mail-preview-registry.md`](2026-12-13-mail-preview-registry.md) | Fictional previews for the Evolve Sprouts customer catalogue |
