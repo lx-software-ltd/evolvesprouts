@@ -45,7 +45,7 @@ You get updates while the fix is in progress and a note when it ships. The advis
 `evolvesprouts` deploys the Evolve Sprouts public website, the training site, the admin console, the mobile app, and the backend API they share.
 
 - `security.yml` runs Checkov, CodeQL, the personal-data denylist, Gitleaks, pip-audit, Bandit, npm audit, and Semgrep. `lint.yml` checks the lockfiles. Both gates are required.
-- pip-audit ignores one advisory, `PYSEC-2025-183`. The reason is on that step in `security.yml`.
+- pip-audit ignores `PYSEC-2025-183` and `CVE-2026-137940`. `CVE-2026-137940` is a temporary ignore: it affects Pillow through 13.0.0, `reportlab` installs that Pillow, and no patched Pillow release is published. Remove the ignore after `backend/requirements.txt` resolves Pillow 13.1.0 or later. Workflow conformance does not allow a comment inside that `security.yml` value block.
 - Known limitations: Cognito MFA is off. The stacks here do not set up CloudTrail.
 
 The controls for secrets, logging, authentication, the API, and infrastructure are in [`docs/architecture/security.md`](docs/architecture/security.md). Database audit logging is in [`docs/architecture/audit-logging.md`](docs/architecture/audit-logging.md).
