@@ -3,55 +3,34 @@
 
 version: 2
 
-# Workflow pins and the matching pre-commit rev must land in one pull
-# request. A github-actions-only bump fails conformance until the pre-commit
-# rev matches, and the batch workflow test used to hardcode the old SHA.
-multi-ecosystem-groups:
-  actions-and-hooks:
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    labels:
-      - "dependencies"
-      - "ci"
-
+# The shared lx-software-ltd/actions pin and .pre-commit-config.yaml rev
+# must move together. Dependabot does not apply the 7-day cooldown to that
+# commit SHA the same way in the github-actions and pre-commit ecosystems,
+# so an automatic bump can land one file without the other and fail
+# workflow conformance. A normal pull request updates both pins. Other
+# GitHub Actions keep the 7-day cooldown.
 updates:
   # GitHub Actions - keep CI secure and up to date
   - package-ecosystem: "github-actions"
     directory: "/"
-    patterns:
-      - "*"
-    multi-ecosystem-group: "actions-and-hooks"
     schedule:
       interval: "weekly"
       day: "monday"
     cooldown:
       default-days: 7
-      exclude:
-        - "lx-software-ltd/actions/*"
+    ignore:
+      - dependency-name: "lx-software-ltd/actions/*"
     commit-message:
       prefix: "ci"
     labels:
       - "dependencies"
       - "ci"
-
-  # pre-commit hooks, including the lx-software-ltd/actions rev that
-  # workflow conformance requires to equal the workflow pin.
-  - package-ecosystem: "pre-commit"
-    directory: "/"
-    patterns:
-      - "*"
-    multi-ecosystem-group: "actions-and-hooks"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: "ci"
-    labels:
-      - "dependencies"
-      - "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "lx-software-ltd/actions/*"
 
   # NPM - CDK infrastructure
   - package-ecosystem: "npm"

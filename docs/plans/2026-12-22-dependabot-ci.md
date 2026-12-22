@@ -8,18 +8,25 @@
 This change will stop the recurring Dependabot CI failures. Public website
 tests will keep a mobile-first `matchMedia` stub so jsdom 31.3 does not
 treat the default viewport as desktop hover. The actions-pin test will
-read the workflow SHA instead of a hardcoded commit, and Dependabot will
-open one pull request that updates `lx-software-ltd/actions` pins together
-with the matching `.pre-commit-config.yaml` rev. The CDK postinstall
+read the workflow SHA instead of a hardcoded commit, and it will require
+every workflow pin to equal the pre-commit rev. Dependabot will keep the
+7-day cooldown for GitHub Actions and will not open an automatic update
+for `lx-software-ltd/actions`, because the workflow updater and the
+pre-commit updater do not apply that cooldown to the same commit SHA. A
+normal pull request will move both pins together. The CDK postinstall
 script will rewrite the bundled minimatch lockfile entry only when that
-entry is still unpatched. Admin passwordless sign-in will use
-`amazon-cognito-identity-js` 10. Admin web and training will override
-`semver` to 7.x so a stale security job does not keep seeing 6.3.2.
+entry is still unpatched, and the regression test will use a patched
+bundled version that differs from the top-level pin. Admin passwordless
+sign-in will use `amazon-cognito-identity-js` 10, with a test that drives
+the real SDK through a custom challenge. Admin web and training will
+override `semver` to 7.x so a stale security job does not keep seeing
+6.3.2.
 
 ## Non-goals
 
 No CDK stack, IAM, or deploy-workflow change. No change to the batch
-workflow template. No Playwright. No rewrite of hosted UI login.
+workflow template. No Playwright. No rewrite of hosted UI login. No live
+Cognito sign-in against the staging user pool.
 
 ## Files
 
@@ -34,6 +41,7 @@ workflow template. No Playwright. No rewrite of hosted UI login.
 - `apps/admin_web/src/lib/cognito-auth.ts`
 - `apps/admin_web/src/components/auth-provider.tsx`
 - `apps/admin_web/tests/lib/cognito-auth.test.ts`
+- `apps/admin_web/tests/lib/cognito-auth.sdk.test.ts`
 - `apps/admin_web/package.json`
 - `apps/admin_web/package-lock.json`
 - `apps/training/package.json`
@@ -47,13 +55,13 @@ Passwordless admin sign-in still uses the custom challenge, then stores
 tokens through `storeTokensFromPasswordless`. Workflow conformance still
 requires one actions commit and a matching pre-commit rev. The bundled
 minimatch copy stays at 11.0.1 or newer. Production attestation stays
-fail-closed.
+fail-closed. GitHub Actions version updates keep the 7-day cooldown.
 
 ## Done when
 
 `npx vitest run tests/components/sections/service-card.test.tsx` passes in
-`apps/public_www` on jsdom 31.3. `npx vitest run tests/lib/cognito-auth.test.ts`
-passes in `apps/admin_web`. `python3 -m unittest tests/test_dependabot_batch_workflow.py -v`
+`apps/public_www` on jsdom 31.3. `npx vitest run tests/lib/cognito-auth.test.ts tests/lib/cognito-auth.sdk.test.ts`
+passes in `apps/admin_web`. `python3 -m pytest tests/test_dependabot_batch_workflow.py -q`
 passes. `npm run test:infra` passes in `backend/infrastructure`. Area lint
 commands pass.
 

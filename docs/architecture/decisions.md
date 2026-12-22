@@ -271,9 +271,11 @@ Lambdas or NAT Gateway.
 Routine Dependabot updates land as one batch pull request.
 `.github/workflows/dependabot-batch.yml` opens it. The owner merges it
 with a merge commit. A workflow change and a major update stay single
-pull requests. GitHub Actions pins and the matching pre-commit rev land
-together in the `actions-and-hooks` group. This repository does not
-ask Dependabot to merge.
+pull requests. The shared `lx-software-ltd/actions` pin and the matching
+pre-commit rev move together in a normal pull request. Dependabot keeps
+the 7-day cooldown and does not open that pin update, because the
+workflow and pre-commit updaters do not apply the cooldown to the same
+commit SHA. This repository does not ask Dependabot to merge.
 
 **Dependabot commands:**
 - `@dependabot ignore this major version` - Stop updates for this major version.
