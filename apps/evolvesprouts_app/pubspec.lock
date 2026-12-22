@@ -13,98 +13,98 @@ packages:
     dependency: transitive
     description:
       name: amplify_analytics_pinpoint
-      sha256: "3981d82a2fea54ab8e44fdf0b208e1d84c9b574cd2e770f7a66d1c7b9d3ed9bb"
+      sha256: c31d00a332bb23e0d038d2d295149bd98d7600d463bc9a9126137e3aca64a318
       url: "https://pub.dev"
     source: hosted
-    version: "2.16.0"
+    version: "2.17.0"
   amplify_analytics_pinpoint_dart:
     dependency: transitive
     description:
       name: amplify_analytics_pinpoint_dart
-      sha256: "171a2b5eec145c9b9681835a1b258f86859467f16f04b4432e2857e381301129"
+      sha256: e2b38ebff5c2b826f628de8a8cfa14b3aad685b543a44d932de8e680dff4055e
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.22"
+    version: "0.4.23"
   amplify_api:
     dependency: "direct main"
     description:
       name: amplify_api
-      sha256: "9b8141a525cacee8d61ab9feb7ca40e7e192fbab88e26e9e34217ddb80aeb8a0"
+      sha256: "3620aceb03ac1efce4d7e1b8b73ddf5e040ddbe6379eeabc9e2b8c27ae5d2d66"
       url: "https://pub.dev"
     source: hosted
-    version: "2.16.0"
+    version: "2.17.0"
   amplify_api_dart:
     dependency: transitive
     description:
       name: amplify_api_dart
-      sha256: "74813a7b0210e920fb8367456125cfd9062b13da2718accac068d4579277f18d"
+      sha256: "436f7cca47b0a07c0bfa507e1e32cdcad57b67323486aa27e25b40e7c9caa2df"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.24"
+    version: "0.5.25"
   amplify_auth_cognito:
     dependency: "direct main"
     description:
       name: amplify_auth_cognito
-      sha256: a0a0628502563293931015f6d260173f76b1dd53ac77e6bd70f8c3683e0dabda
+      sha256: da8ae96512c6e1d5ac50972a945ad9648ad22e88ae726832711fff22366a9900
       url: "https://pub.dev"
     source: hosted
-    version: "2.16.0"
+    version: "2.17.0"
   amplify_auth_cognito_dart:
     dependency: transitive
     description:
       name: amplify_auth_cognito_dart
-      sha256: "3c6b83796d9de6e62c6e7917ebf5cbea553bfaf67c01731d2a6c767207df7352"
+      sha256: "51d121eb25dc1fae674481562994156b8da3ef1bcf83f95d65a9b6eeb2d4ae56"
       url: "https://pub.dev"
     source: hosted
-    version: "0.11.26"
+    version: "0.11.27"
   amplify_core:
     dependency: transitive
     description:
       name: amplify_core
-      sha256: f639454687e79224ab40750647c09315436a2ff2da73f8543c585518729232d9
+      sha256: "9c5d3c2ef400df4a68ac171869afb92fb629d89656918684ea42afc9d3eab13d"
       url: "https://pub.dev"
     source: hosted
-    version: "2.16.0"
+    version: "2.17.0"
   amplify_db_common:
     dependency: transitive
     description:
       name: amplify_db_common
-      sha256: "6316d464c88097edfd005e23040801ef37149c8f5ab8cabfb1423715c81b3602"
+      sha256: "3f3b68027bceafa7e891e34af8be96efc93937ff014cb6234a234b5ad7a5572c"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.22"
+    version: "0.4.23"
   amplify_db_common_dart:
     dependency: transitive
     description:
       name: amplify_db_common_dart
-      sha256: cbf5a764a8041b24e7ea54d73f198a3dd55c84550201a646092f28cc4f3bb5c8
+      sha256: "9a6ee55b41746419b6056f31ab419c680cfe6858b514a65c8e69deb67c89b4ef"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.24"
+    version: "0.4.25"
   amplify_flutter:
     dependency: "direct main"
     description:
       name: amplify_flutter
-      sha256: "9c5d9fe79f51b029967082bc8855cff6f66c228c6e90a58d9d04f78dfb1da17b"
+      sha256: "13fdac30ef1c41a85ee34edd6709c84757f78e6d69fe7d95bf27fde6bb046e79"
       url: "https://pub.dev"
     source: hosted
-    version: "2.16.0"
+    version: "2.17.0"
   amplify_secure_storage:
     dependency: transitive
     description:
       name: amplify_secure_storage
-      sha256: "2e6211b49434bae779a27f77fff0ae31e514dc3557ae77d33dc18fc0e21c9329"
+      sha256: "3cc339e9bdc58c28f1c7c0c57119f9ae4cd93b52aa1a8c45b9a1532044dce61f"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.21"
+    version: "0.5.25"
   amplify_secure_storage_dart:
     dependency: transitive
     description:
       name: amplify_secure_storage_dart
-      sha256: "2bba2c737d141cb171a91bef46ac5b6d30b04a256c680f8bf849fa7e9c70de37"
+      sha256: "232a75ea8385292e8763013a52ae16400160d24c9330d9a2afaa10a022cbac74"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.12"
+    version: "0.5.13"
   args:
     dependency: transitive
     description:
@@ -125,18 +125,18 @@ packages:
     dependency: transitive
     description:
       name: aws_common
-      sha256: "89fcf501bbae7ee7ee1fcf114aeda27c22e33783bffd103d68031c14cc5d7752"
+      sha256: ae25e41bd62d8eb21dfbc5a15080d673c572051458ff795cb498c09dbe6801d8
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.16"
+    version: "0.7.17"
   aws_signature_v4:
     dependency: transitive
     description:
       name: aws_signature_v4
-      sha256: "83d3fd9402f2a4145ec96b972da779d8658f9505cdd52888d6cbcc2551f5ad88"
+      sha256: e1cccdc73d445b582ecc2ad0590c750e25ed198bba7edf46a86e5a74180e2602
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.13"
+    version: "0.6.14"
   boolean_selector:
     dependency: transitive
     description:
@@ -245,10 +245,10 @@ packages:
     dependency: transitive
     description:
       name: dbus
-      sha256: "79e0c23480ff85dc68de79e2cd6334add97e48f7f4865d17686dd6ea81a47e8c"
+      sha256: a48d5da28e89bd02196e80d81ed8d7954923d00a0f4a68cc20b575038f023383
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.11"
+    version: "0.7.15"
   device_info_plus:
     dependency: transitive
     description:
@@ -665,10 +665,10 @@ packages:
     dependency: transitive
     description:
       name: petitparser
-      sha256: "1a97266a94f7350d30ae522c0af07890c70b8e62c71e8e3920d1db4d23c057d1"
+      sha256: e26319313eacfffd9bd6050936e8f737348774320a1413df686c5568abfa14f8
       url: "https://pub.dev"
     source: hosted
-    version: "7.0.1"
+    version: "7.3.0"
   platform:
     dependency: transitive
     description:
@@ -726,18 +726,18 @@ packages:
     dependency: transitive
     description:
       name: smithy
-      sha256: "88bb3e88a3c933393cb4c737b5236101a11b2105e5f513cea597b42625cc0843"
+      sha256: b0f0f372a976b1a545bf5bf20c8071b1ae0c479eb2f69da60f6d23f0734f4148
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.12"
+    version: "0.7.14"
   smithy_aws:
     dependency: transitive
     description:
       name: smithy_aws
-      sha256: e031f4a3b6d21cf73d1b6e5e6c1919b42049ef747eee9a7aad6c9291b63a06b6
+      sha256: "9e276bf1575ddd1794dea394b7af5236d9eda02b96a0ebfe55ea3007180e3116"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.12"
+    version: "0.7.14"
   source_span:
     dependency: transitive
     description:
@@ -894,10 +894,10 @@ packages:
     dependency: transitive
     description:
       name: worker_bee
-      sha256: edb5f1af728864dd55b6f85704fc9dfe8b5aab1bd417d2a6a2a72c7776f97610
+      sha256: b829f705221e372fb91efb3052db7547da77f78198855add13b9e7eb8f976645
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.13"
+    version: "0.3.16"
   xdg_directories:
     dependency: transitive
     description:
@@ -910,10 +910,10 @@ packages:
     dependency: transitive
     description:
       name: xml
-      sha256: "971043b3a0d3da28727e40ed3e0b5d18b742fa5a68665cca88e74b7876d5e025"
+      sha256: e50aca797a31e0cc84de6fad87088c28adc6ea9f0cc41528c4218024e2253f59
       url: "https://pub.dev"
     source: hosted
-    version: "6.6.1"
+    version: "7.2.0"
   yaml:
     dependency: transitive
     description:
@@ -923,5 +923,5 @@ packages:
     source: hosted
     version: "3.1.3"
 sdks:
-  dart: ">=3.13.0 <4.0.0"
+  dart: ">=3.14.0 <4.0.0"
   flutter: ">=3.47.0"
