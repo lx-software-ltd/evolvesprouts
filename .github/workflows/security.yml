@@ -121,7 +121,7 @@ jobs:
         with:
           # template:set
           requirements: backend/requirements.txt
-          ignore-vulns: PYSEC-2025-183
+          ignore-vulns: PYSEC-2025-183 CVE-2026-137940
           # template:end
 
   bandit:

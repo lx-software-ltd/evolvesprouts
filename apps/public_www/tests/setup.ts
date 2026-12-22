@@ -1,5 +1,23 @@
 import '@testing-library/jest-dom/vitest';
 
+// jsdom 31.3 implements matchMedia and a 1024px viewport. Service cards treat
+// `(min-width: 1024px) and (hover: hover)` as desktop hover and ignore clicks.
+// Keep tests mobile-first unless a case stubs matchMedia itself.
+Object.defineProperty(window, 'matchMedia', {
+  configurable: true,
+  writable: true,
+  value: (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }),
+});
+
 process.env.NEXT_PUBLIC_EMAIL = process.env.NEXT_PUBLIC_EMAIL ?? 'tests@example.com';
 
 // Vitest uses jsdom with a localhost origin. CI or local `.env*` may set

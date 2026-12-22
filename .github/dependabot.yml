@@ -3,6 +3,12 @@
 
 version: 2
 
+# The shared lx-software-ltd/actions pin and .pre-commit-config.yaml rev
+# must move together. Dependabot does not apply the 7-day cooldown to that
+# commit SHA the same way in the github-actions and pre-commit ecosystems,
+# so an automatic bump can land one file without the other and fail
+# workflow conformance. A normal pull request updates both pins. Other
+# GitHub Actions keep the 7-day cooldown.
 updates:
   # GitHub Actions - keep CI secure and up to date
   - package-ecosystem: "github-actions"
@@ -12,8 +18,8 @@ updates:
       day: "monday"
     cooldown:
       default-days: 7
-      exclude:
-        - "lx-software-ltd/actions/*"
+    ignore:
+      - dependency-name: "lx-software-ltd/actions/*"
     commit-message:
       prefix: "ci"
     labels:
@@ -24,9 +30,6 @@ updates:
         patterns:
           - "*"
         exclude-patterns:
-          - "lx-software-ltd/actions/*"
-      actions-pin:
-        patterns:
           - "lx-software-ltd/actions/*"
 
   # NPM - CDK infrastructure
@@ -66,11 +69,12 @@ updates:
       # version (>=1.10.3) is not resolvable in Dependabot security jobs yet.
       - dependency-name: "yaml"
       # Do not ignore minimatch. A security-only job whose only target is an
-      # ignored package fails as all_versions_ignored. aws-cdk-lib bundles
-      # minimatch 10.2.6 (inBundle, so overrides cannot replace it) and that
-      # security job fails as security_update_not_possible. The postinstall
-      # script copies minimatch 11.0.4 over the bundle and records that version
-      # in the lockfile, which is what Dependabot reads.
+      # ignored package fails as all_versions_ignored. Older aws-cdk-lib
+      # releases bundled minimatch 10.2.6 (inBundle, so overrides cannot
+      # replace it). The postinstall script copies a patched minimatch over
+      # an unpatched bundle and records that version in the lockfile, which
+      # is what Dependabot reads. Leave an already patched bundled version
+      # unchanged so CDK and minimatch bumps do not dirty the lockfile.
 
   # Python - Lambda backend
   - package-ecosystem: "pip"
@@ -206,6 +210,9 @@ updates:
       # affected range. Ignore 4.2+ so a version update does not move back in.
       - dependency-name: "deepmerge"
         versions: [">= 4.2.0"]
+  # Babel and ESLint still request semver ^6.3.1. The patched 6.3.2 release
+  # made a security job fail as security_update_not_needed. The override
+  # pins semver 7.x so that nested 6.x copy is gone.
 
   # NPM - Public website app
   - package-ecosystem: "npm"
@@ -300,3 +307,6 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+  # Babel and ESLint still request semver ^6.3.1. The patched 6.3.2 release
+  # made a security job fail as security_update_not_needed. The override
+  # pins semver 7.x so that nested 6.x copy is gone.

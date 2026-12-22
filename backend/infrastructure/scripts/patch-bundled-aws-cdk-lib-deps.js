@@ -2,15 +2,15 @@
  * Patches bundled dependencies inside aws-cdk-lib that npm overrides cannot
  * reach (they are nested with inBundle: true in the lockfile).
  *
- * minimatch GHSA-g3hv-75wg-m249 is fixed only in 11.0.1+. aws-cdk-lib still
- * bundles 10.2.6. Copy the direct minimatch dependency over that tree, then
- * record the patched version in package-lock.json. Dependabot reads the
- * lockfile, not node_modules, and a security job for the bundled 10.2.6 fails
- * as security_update_not_possible. npm ci keeps an inBundle version written
- * here. npm install restores 10.2.6 from the published tarball, so this script
- * writes 11.x back before the install finishes.
+ * minimatch GHSA-g3hv-75wg-m249 is fixed only in 11.0.1+. Older aws-cdk-lib
+ * releases bundled 10.2.6. Copy the direct minimatch dependency over that
+ * tree only while the bundled copy is still unpatched, then record that
+ * version in package-lock.json. Dependabot reads the lockfile, not
+ * node_modules. A later CDK or minimatch bump may already ship a patched
+ * bundled version that differs from the top-level pin; leave that lockfile
+ * entry alone so `npm ci` does not dirty package-lock.json.
  *
- * Remove this workaround once aws-cdk-lib ships minimatch >= 11.0.1.
+ * Remove this workaround once aws-cdk-lib always ships minimatch >= 11.0.1.
  */
 
 const fs = require("fs");
@@ -47,7 +47,10 @@ function patchBundledDep(bundledFolderName, npmPackageName, resolveSourceRoot) {
     fs.readFileSync(path.join(sourceDir, "package.json"), "utf8"),
   );
 
-  if (bundledPkg.version === sourcePkg.version) {
+  if (
+    bundledPkg.version === sourcePkg.version ||
+    minimatchIsPatched(bundledPkg.version)
+  ) {
     return;
   }
 
@@ -96,6 +99,10 @@ function syncBundledMinimatchLockfile(sourcePkg) {
   const data = JSON.parse(raw);
   const entry = data.packages?.[BUNDLED_MINIMATCH];
   if (!entry) {
+    return;
+  }
+
+  if (minimatchIsPatched(entry.version)) {
     return;
   }
 
