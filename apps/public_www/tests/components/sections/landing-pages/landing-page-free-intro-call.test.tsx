@@ -146,10 +146,7 @@ describe('LandingPageFreeIntroCall', () => {
       .toBeInTheDocument();
   });
 
-  it.each([
-    { typedPhone: '9123 4567', sentPhone: '91234567' },
-    { typedPhone: '+852 9123 4567', sentPhone: '85291234567' },
-  ])('sends phone "$typedPhone" as digits only', async ({ typedPhone, sentPhone }) => {
+  async function fillAndSubmit(phone: string) {
     render(
       <LandingPageFreeIntroCall
         locale='en'
@@ -169,27 +166,55 @@ describe('LandingPageFreeIntroCall', () => {
     fireEvent.change(screen.getByLabelText(/Your email/i), {
       target: { value: 'parent@example.com' },
     });
-    fireEvent.change(
-      screen.getByRole('textbox', { name: bookAFreeCall.en.introCall.phoneFieldLabel }),
-      { target: { value: typedPhone } },
-    );
+    const phoneInput = screen.getByRole('textbox', {
+      name: bookAFreeCall.en.introCall.phoneFieldLabel,
+    });
+    fireEvent.change(phoneInput, { target: { value: phone } });
     fireEvent.click(screen.getByRole('checkbox', { name: /Terms/i }));
     fireEvent.click(await screen.findByTestId('mock-turnstile-captcha-solve'));
     fireEvent.click(
       screen.getByRole('button', { name: bookAFreeCall.en.introCall.submitLabel }),
     );
+    return phoneInput;
+  }
+
+  it.each([
+    { typed: '', phone: '', country: undefined },
+    { typed: '9123 4567', phone: '91234567', country: 'HK' },
+    { typed: '+852 9123 4567', phone: '91234567', country: 'HK' },
+    { typed: '９１２３４５６７', phone: '91234567', country: 'HK' },
+    { typed: '+65 8123 4567', phone: '81234567', country: 'SG' },
+    { typed: '+1 416 555 0123', phone: '4165550123', country: 'CA' },
+  ])('books with phone "$typed" sent as "$phone" in $country', async ({
+    typed,
+    phone,
+    country,
+  }) => {
+    await fillAndSubmit(typed);
 
     await waitFor(() => {
       expect(submitReservationSpy).toHaveBeenCalledTimes(1);
     });
-    expect(submitReservationSpy.mock.calls[0]?.[1]?.payload).toMatchObject({
-      attendeePhone: sentPhone,
-      attendeeCountry: 'HK',
-    });
+    const payload = submitReservationSpy.mock.calls[0]?.[1]?.payload;
+    expect(payload?.attendeePhone).toBe(phone);
+    expect(payload?.attendeeCountry).toBe(country);
     expect(
       await screen.findByRole('heading', { name: bookAFreeCall.en.introCall.thankYouTitle }),
     ).toBeInTheDocument();
   });
+
+  it.each(['4123 4567', 'call me', '65 8123 4567'])(
+    'shows an error on the phone field and does not submit "%s"',
+    async (typed) => {
+      const phoneInput = await fillAndSubmit(typed);
+
+      expect(phoneInput).toHaveAttribute('aria-invalid', 'true');
+      expect(phoneInput).toHaveAccessibleDescription(
+        enContent.bookingModal.paymentModal.phoneInvalidForCountry,
+      );
+      expect(submitReservationSpy).not.toHaveBeenCalled();
+    },
+  );
 
   it('disables submit while the reservation request is pending', async () => {
     let resolveSubmit: (() => void) | undefined;

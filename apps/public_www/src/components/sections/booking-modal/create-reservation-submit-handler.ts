@@ -19,7 +19,7 @@ import { trackEcommerceEvent, trackPublicFormOutcome } from '@/lib/analytics';
 import { createPublicCrmApiClient } from '@/lib/crm-api-client';
 import { submitReservation } from '@/lib/reservations-data';
 import { ServerSubmissionResult } from '@/lib/server-submission-result';
-import { isValidPhoneForRegion } from '@/lib/public-phone-validation';
+import { resolvePhoneInput } from '@/lib/public-phone-validation';
 import { isValidEmail, sanitizeSingleLineValue } from '@/lib/validation';
 
 export type {
@@ -84,14 +84,10 @@ export function createReservationSubmitHandler(
     });
 
     const normalizedFullName = sanitizeSingleLineValue(formState.fullName);
-    const normalizedPhone = sanitizeSingleLineValue(formState.phone);
-    const submitPhoneDigits = normalizedPhone.replace(/\D/g, '');
     const hasFieldErrors =
       !normalizedFullName ||
       !isValidEmail(formState.email) ||
-      !normalizedPhone ||
-      submitPhoneDigits.length === 0 ||
-      !isValidPhoneForRegion(formState.phone, formState.phoneCountry) ||
+      resolvePhoneInput(formState.phone, formState.phoneCountry).status !== 'valid' ||
       (context.isTopicsFieldRequired && !formState.interestedTopics.trim()) ||
       (!context.isFreeReservation && !formState.hasPendingReservationAcknowledgement) ||
       !formState.hasTermsAgreement;
