@@ -14,6 +14,7 @@ import type {
 } from '@/components/sections/booking-modal/types';
 import { formatContentTemplate } from '@/content/content-field-utils';
 import { trackPublicFormOutcome } from '@/lib/analytics';
+import { resolvePhoneInput } from '@/lib/public-phone-validation';
 import type { ReservationSubmissionPayload } from '@/lib/reservations-data';
 import { getHrefKind } from '@/lib/url-utils';
 import { sanitizeSingleLineValue } from '@/lib/validation';
@@ -70,7 +71,7 @@ export function buildReservationSummary(
   }
 
   const primarySession = resolvedCourseSessions[0];
-  const submitPhoneDigits = sanitizeSingleLineValue(formState.phone).replace(/\D/g, '');
+  const phoneInput = resolvePhoneInput(formState.phone, formState.phoneCountry);
 
   const detailLines: string[] = [];
   if (thankYouRecapLabels) {
@@ -114,8 +115,8 @@ export function buildReservationSummary(
   return {
     attendeeName: sanitizeSingleLineValue(formState.fullName),
     attendeeEmail: sanitizeSingleLineValue(formState.email),
-    attendeePhone: submitPhoneDigits,
-    attendeeCountry: formState.phoneCountry,
+    attendeePhone: phoneInput.status === 'valid' ? phoneInput.nationalNumber : '',
+    attendeeCountry: phoneInput.status === 'valid' ? phoneInput.region : undefined,
     serviceKey: sanitizeSingleLineValue(serviceKey) || undefined,
     serviceTypeLabelKey,
     bookingSystem: sanitizeSingleLineValue(bookingSystem) || undefined,

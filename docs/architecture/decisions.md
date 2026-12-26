@@ -772,6 +772,13 @@ significant number). Do not persist E.164; derive it at read time with
 Lambda environment (CDK parameter `DefaultPhoneRegion`, default `HK` in stack
 parameters) when the client omits an explicit region.
 
+**Stored region:** The API stores the region the number belongs to, not the one
+the client sent. Phone fields offer one entry per calling code, so a Canadian
+number arrives as `US` and is stored as `CA`. WhatsApp matching and admin search
+derive the region from the number the same way. Digits that parse to another
+calling code, such as `0044…` sent with `HK`, are refused. The public website
+reads a number typed with `+` as international and sends its own region.
+
 **Why:** Matches libphonenumber guidance (store structured parts, format for
 display/API), keeps validation and search aligned with one source of truth,
 and avoids denormalised E.164 maintenance.

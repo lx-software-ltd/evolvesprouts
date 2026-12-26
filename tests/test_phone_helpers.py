@@ -31,6 +31,45 @@ def test_validate_phone_fields_hk() -> None:
     assert n == "91234567"
 
 
+@pytest.mark.parametrize(
+    ("entered_region", "entered_number", "stored"),
+    [
+        ("US", "4165550123", ("CA", "4165550123")),
+        ("US", "14165550123", ("CA", "4165550123")),
+        ("CA", "4165550123", ("CA", "4165550123")),
+        ("CA", "2125550123", ("US", "2125550123")),
+        ("US", "2125550123", ("US", "2125550123")),
+        ("SG", "81234567", ("SG", "81234567")),
+        ("HK", "85291234567", ("HK", "91234567")),
+    ],
+)
+def test_validate_phone_fields_returns_the_region_the_number_belongs_to(
+    entered_region: str, entered_number: str, stored: tuple[str, str]
+) -> None:
+    assert validate_phone_fields(entered_region, entered_number) == stored
+
+
+@pytest.mark.parametrize(
+    ("region", "number"),
+    [
+        pytest.param("HK", "41234567", id="not-assigned-in-hong-kong"),
+        pytest.param("HK", "00447911123456", id="another-calling-code"),
+        pytest.param("US", "01180012345678", id="no-country"),
+    ],
+)
+def test_validate_phone_fields_rejects_number_outside_the_region(
+    region: str, number: str
+) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        validate_phone_fields(region, number)
+    assert excinfo.value.field == "phone_number"
+
+
+def test_canadian_contact_is_found_by_its_international_number() -> None:
+    stored = validate_phone_fields("US", "4165550123")
+    assert try_parse_international_digit_string("14165550123") == stored
+
+
 def test_validate_phone_fields_rejects_non_digit_input() -> None:
     with pytest.raises(ValidationError):
         validate_phone_fields("HK", "9123 4567")
