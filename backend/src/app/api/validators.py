@@ -91,7 +91,13 @@ def validate_phone_region(value: Any) -> str | None:
 def validate_phone_fields(
     phone_region: Any, phone_number: Any
 ) -> tuple[str | None, str | None]:
-    """Validate phone_region + phone_number; return (region upper, national digits only)."""
+    """Validate phone_region + phone_number; return (region, national digits only).
+
+    The returned region is the one the number belongs to. It can differ from
+    ``phone_region``, because regions share calling codes (``+1`` covers US and CA).
+    A number that parses to another calling code is refused: digits typed with an
+    international prefix (``0044...``) are ambiguous without a leading ``+``.
+    """
     if phone_region is None and phone_number is None:
         return None, None
 
@@ -132,11 +138,15 @@ def validate_phone_fields(
             field="phone_number",
         ) from exc
 
-    if not phonenumbers.is_valid_number(parsed):
+    region_calling_code = phonenumbers.country_code_for_region(region)
+    if (
+        not phonenumbers.is_valid_number(parsed)
+        or parsed.country_code != region_calling_code
+    ):
         raise ValidationError(
             "phone_number is not valid for phone_region",
             field="phone_number",
         )
 
     national_number = phonenumbers.national_significant_number(parsed)
-    return region, national_number
+    return phonenumbers.region_code_for_number(parsed), national_number

@@ -32,7 +32,7 @@ import { PIXEL_CONTENT_NAME } from '@/lib/meta-pixel-taxonomy';
 import { ServerSubmissionResult } from '@/lib/server-submission-result';
 import type { PublicSiteConfig } from '@/lib/site-config';
 import { isValidEmail, sanitizeSingleLineValue } from '@/lib/validation';
-import { isValidPhoneForRegion } from '@/lib/public-phone-validation';
+import { resolvePhoneInput } from '@/lib/public-phone-validation';
 
 export type ContactUsFormContactConfig = Pick<
   PublicSiteConfig,
@@ -90,11 +90,8 @@ export function ContactUsForm({ content, locale, contactConfig }: ContactUsFormP
     useFormInteractionGate();
 
   const hasEmailError = isEmailTouched && !isValidEmail(formState.email);
-  const phoneNationalDigits = formState.phone.replace(/\D/g, '');
-  const hasPhoneError =
-    isPhoneTouched &&
-    phoneNationalDigits.length > 0 &&
-    !isValidPhoneForRegion(formState.phone, formState.phoneCountry);
+  const phoneInput = resolvePhoneInput(formState.phone, formState.phoneCountry);
+  const hasPhoneError = isPhoneTouched && phoneInput.status === 'invalid';
   const hasFirstNameError =
     isFirstNameTouched && !sanitizeSingleLineValue(formState.firstName);
   const hasMessageError = isMessageTouched && !sanitizeMultilineValue(formState.message);
@@ -142,8 +139,7 @@ export function ContactUsForm({ content, locale, contactConfig }: ContactUsFormP
     if (
       !sanitizeSingleLineValue(formState.firstName) ||
       !isValidEmail(formState.email) ||
-      (phoneNationalDigits.length > 0 &&
-        !isValidPhoneForRegion(formState.phone, formState.phoneCountry)) ||
+      phoneInput.status === 'invalid' ||
       !sanitizeMultilineValue(formState.message)
     ) {
       trackPublicFormOutcome('contact_form_submit_error', {
@@ -214,8 +210,6 @@ export function ContactUsForm({ content, locale, contactConfig }: ContactUsFormP
       return;
     }
     const normalizedFirstName = sanitizeSingleLineValue(formState.firstName);
-    const normalizedPhone = sanitizeSingleLineValue(formState.phone);
-    const phoneDigits = normalizedPhone.replace(/\D/g, '');
     const requestBody: {
       first_name: string;
       email_address: string;
@@ -233,9 +227,9 @@ export function ContactUsForm({ content, locale, contactConfig }: ContactUsFormP
       signup_intent: 'contact_inquiry',
       locale,
     };
-    if (phoneDigits) {
-      requestBody.phone_country = formState.phoneCountry;
-      requestBody.phone_number = phoneDigits;
+    if (phoneInput.status === 'valid') {
+      requestBody.phone_country = phoneInput.region;
+      requestBody.phone_number = phoneInput.nationalNumber;
     }
 
     await withSubmitting(async () => {

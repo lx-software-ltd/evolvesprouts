@@ -80,6 +80,20 @@ def test_handle_public_contact_us_validation_errors(
     assert resp["statusCode"] == 400
 
 
+def test_validate_contact_body_stores_canadian_phone_as_ca() -> None:
+    normalized = pc._validate_contact_body(
+        {
+            "first_name": "Ada",
+            "email_address": "ada@example.com",
+            "signup_intent": "contact_inquiry",
+            "phone_country": "US",
+            "phone_number": "4165550123",
+        }
+    )
+    assert normalized["phone_region"] == "CA"
+    assert normalized["phone_national_number"] == "4165550123"
+
+
 def test_handle_public_contact_us_persists_and_runs_hooks(
     api_gateway_event: Any,
     monkeypatch: pytest.MonkeyPatch,

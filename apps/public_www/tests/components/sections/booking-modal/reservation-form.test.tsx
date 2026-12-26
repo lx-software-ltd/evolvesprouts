@@ -6,7 +6,9 @@ import React, { type ReactNode } from 'react';
 import { BookingReservationForm } from '@/components/sections/booking-modal/reservation-form';
 import { buildThankYouRecapLabels } from '@/components/sections/booking-modal/thank-you-recap-labels';
 import enContent from '@/content/en.json';
+import { createPublicCrmApiClient } from '@/lib/crm-api-client';
 import type { EventCalendarBookingModalPayload } from '@/lib/events-data';
+import { submitReservation } from '@/lib/reservations-data';
 
 vi.mock('@/lib/crm-api-client', async () => {
   const actual = await vi.importActual<typeof import('@/lib/crm-api-client')>(
@@ -260,5 +262,82 @@ describe('BookingReservationForm', () => {
 
     expect(screen.getByTestId('mock-turnstile-captcha')).toBeInTheDocument();
     await expectFpsQrLoaded();
+  });
+
+  async function fillAndSubmitFreeCourse(phone: string) {
+    vi.mocked(submitReservation).mockReset();
+    vi.mocked(createPublicCrmApiClient).mockReturnValue({ request: vi.fn() });
+    const onSubmitReservation = vi.fn();
+    render(
+      <BookingReservationForm
+        initiallyInteracted
+        locale='en'
+        content={paymentModal}
+        eventTitle='Test Course'
+        serviceKey='test-course'
+        bookingSystem='my-best-auntie-booking'
+        serviceTypeLabelKey='training-course'
+        serviceInstanceSlug='test-cohort'
+        selectedServiceTierLabel='18-24 months'
+        selectedCohortDateLabel={eventPayload.selectedDateLabel}
+        selectedDateStartTime={eventPayload.selectedDateStartTime}
+        originalPriceAmount={0}
+        descriptionId='booking-test-description'
+        onSubmitReservation={onSubmitReservation}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(new RegExp(`^${paymentModal.fullNameLabel}`)), {
+      target: { value: 'Test Parent' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp(`^${paymentModal.emailLabel}`)), {
+      target: { value: 'parent@example.com' },
+    });
+    const phoneInput = screen.getByRole('textbox', {
+      name: new RegExp(`^${paymentModal.phoneLabel}`),
+    });
+    fireEvent.change(phoneInput, { target: { value: phone } });
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: new RegExp(paymentModal.termsLinkLabel) }),
+    );
+    fireEvent.click(screen.getByTestId('mock-turnstile-captcha-solve'));
+    fireEvent.click(screen.getByRole('button', { name: paymentModal.submitLabel }));
+    return { phoneInput, onSubmitReservation };
+  }
+
+  it.each([
+    { typed: '+852 9123 4567', phone: '91234567', country: 'HK' },
+    { typed: '９１２３４５６７', phone: '91234567', country: 'HK' },
+    { typed: '+65 8123 4567', phone: '81234567', country: 'SG' },
+    { typed: '+1 416 555 0123', phone: '4165550123', country: 'CA' },
+  ])('books a course with phone "$typed" sent as "$phone" in $country', async ({
+    typed,
+    phone,
+    country,
+  }) => {
+    const { onSubmitReservation } = await fillAndSubmitFreeCourse(typed);
+
+    await waitFor(() => {
+      expect(onSubmitReservation).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(submitReservation).mock.calls[0]?.[1]?.payload).toMatchObject({
+      attendeePhone: phone,
+      attendeeCountry: country,
+    });
+  });
+
+  it.each([
+    { typed: '', message: paymentModal.phoneRequiredError },
+    { typed: '4123 4567', message: paymentModal.phoneInvalidForCountry },
+    { typed: 'call me', message: paymentModal.phoneInvalidForCountry },
+  ])('shows an error on the phone field and does not submit "$typed"', async ({
+    typed,
+    message,
+  }) => {
+    const { phoneInput } = await fillAndSubmitFreeCourse(typed);
+
+    expect(phoneInput).toHaveAttribute('aria-invalid', 'true');
+    expect(phoneInput).toHaveAccessibleDescription(message);
+    expect(submitReservation).not.toHaveBeenCalled();
   });
 });

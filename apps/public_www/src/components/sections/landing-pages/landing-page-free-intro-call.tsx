@@ -41,7 +41,7 @@ import { createPublicCrmApiClient, CrmApiRequestError } from '@/lib/crm-api-clie
 import type { IntroCallSlot } from '@/lib/public-calendar-availability-api';
 import { trackMetaPixelEvent } from '@/lib/meta-pixel';
 import { PIXEL_CONTENT_NAME } from '@/lib/meta-pixel-taxonomy';
-import { isValidPhoneForRegion } from '@/lib/public-phone-validation';
+import { resolvePhoneInput } from '@/lib/public-phone-validation';
 import { submitReservation, type ReservationSubmissionPayload } from '@/lib/reservations-data';
 import { useFormInteractionGate } from '@/components/sections/shared/use-form-interaction';
 import {
@@ -160,14 +160,10 @@ export function LandingPageFreeIntroCall({
     () => sanitizeSingleLineValue(fullName),
     [fullName],
   );
-  const normalizedPhone = useMemo(() => sanitizeSingleLineValue(phone), [phone]);
-  const submitPhoneDigits = normalizedPhone.replace(/\D/g, '');
+  const phoneInput = useMemo(() => resolvePhoneInput(phone, phoneCountry), [phone, phoneCountry]);
   const hasFullNameError = isFullNameTouched && !normalizedFullName;
   const hasEmailError = isEmailTouched && !isValidEmail(email);
-  const phoneFilled = submitPhoneDigits.length > 0;
-  const hasPhoneError = isPhoneTouched && phoneFilled && !normalizedPhone;
-  const hasPhoneInvalidForCountry =
-    isPhoneTouched && phoneFilled && !isValidPhoneForRegion(phone, phoneCountry);
+  const hasPhoneInvalidForCountry = isPhoneTouched && phoneInput.status === 'invalid';
   const hasTopicsError = false;
 
   const selectedSlotCardSecondLine = useMemo(() => {
@@ -226,14 +222,11 @@ export function LandingPageFreeIntroCall({
     });
 
     const hasSlot = Boolean(selectedSlot);
-    const phoneOk =
-      !phoneFilled
-      || (normalizedPhone && isValidPhoneForRegion(phone, phoneCountry));
     const hasFieldErrors =
       !normalizedFullName
       || !isValidEmail(email)
       || !hasSlot
-      || !phoneOk
+      || phoneInput.status === 'invalid'
       || !hasTermsAgreement;
 
     if (hasFieldErrors) {
@@ -308,8 +301,8 @@ export function LandingPageFreeIntroCall({
     const payload: ReservationSubmissionPayload = {
       attendeeName: normalizedFullName,
       attendeeEmail: email.trim(),
-      attendeePhone: phoneFilled ? normalizedPhone : '',
-      attendeeCountry: phoneFilled ? phoneCountry : undefined,
+      attendeePhone: phoneInput.status === 'valid' ? phoneInput.nationalNumber : '',
+      attendeeCountry: phoneInput.status === 'valid' ? phoneInput.region : undefined,
       interestedTopics: interestedTopics.trim() || undefined,
       commentsFieldLabel: introContent.topicsFieldLabel,
       totalAmount: 0,
@@ -541,7 +534,7 @@ export function LandingPageFreeIntroCall({
                   interestedTopics={interestedTopics}
                   hasFullNameError={hasFullNameError}
                   hasEmailError={hasEmailError}
-                  hasPhoneError={hasPhoneError}
+                  hasPhoneError={false}
                   hasPhoneInvalidForCountry={hasPhoneInvalidForCountry}
                   hasTopicsError={hasTopicsError}
                   topicsFieldConfig={{

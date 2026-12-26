@@ -56,7 +56,7 @@ import {
 } from '@/lib/events-data';
 import type { BookingPaymentModalContent, Locale } from '@/content';
 import { getContent } from '@/content';
-import { isValidPhoneForRegion } from '@/lib/public-phone-validation';
+import { resolvePhoneInput } from '@/lib/public-phone-validation';
 import { isValidEmail, sanitizeSingleLineValue } from '@/lib/validation';
 
 interface BookingReservationFormProps {
@@ -262,15 +262,9 @@ export function BookingReservationForm({
 
   const hasEmailError = isEmailTouched && !isValidEmail(email);
   const hasFullNameError = isFullNameTouched && !sanitizeSingleLineValue(fullName);
-  const normalizedPhoneForValidation = sanitizeSingleLineValue(phone);
-  const phoneNationalDigits = normalizedPhoneForValidation.replace(/\D/g, '');
-  const hasPhoneError =
-    isPhoneTouched &&
-    (!normalizedPhoneForValidation || phoneNationalDigits.length === 0);
-  const hasPhoneInvalidForCountry =
-    isPhoneTouched &&
-    phoneNationalDigits.length > 0 &&
-    !isValidPhoneForRegion(phone, phoneCountry);
+  const phoneInput = resolvePhoneInput(phone, phoneCountry);
+  const hasPhoneError = isPhoneTouched && phoneInput.status === 'blank';
+  const hasPhoneInvalidForCountry = isPhoneTouched && phoneInput.status === 'invalid';
   const isTopicsFieldRequired = topicsFieldConfig?.required ?? false;
   const hasTopicsError =
     isTopicsTouched && isTopicsFieldRequired && !interestedTopics.trim();

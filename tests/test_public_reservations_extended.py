@@ -80,6 +80,12 @@ def test_validate_reservation_payload_normalizes_booking_system_case() -> None:
     assert out["booking_system"] == "event-booking"
 
 
+def test_validate_reservation_payload_stores_canadian_phone_as_ca() -> None:
+    body = _reservation_body(attendeePhone="4165550123", attendeeCountry="US")
+    out = _validate_reservation_payload(body)
+    assert (out["phone_region"], out["phone_national_number"]) == ("CA", "4165550123")
+
+
 def test_validate_reservation_payload_accepts_service_instance_cohort() -> None:
     body = _reservation_body(
         serviceInstanceCohort="  April MBA  ",
@@ -1302,9 +1308,26 @@ def test_handle_public_reservation_writes_discount_metadata_and_creates_enrollme
     assert meta.get("discount_code_id") == str(discount_uuid)
 
 
+@pytest.mark.parametrize(
+    ("phone_fields", "stored_phone"),
+    [
+        ({"attendeePhone": ""}, (None, None)),
+        (
+            {"attendeePhone": "91234567", "attendeeCountry": "HK"},
+            ("HK", "91234567"),
+        ),
+        (
+            {"attendeePhone": "4165550123", "attendeeCountry": "US"},
+            ("CA", "4165550123"),
+        ),
+    ],
+    ids=["blank", "hong-kong", "canada"],
+)
 def test_intro_call_new_enrollment_persists_slot_before_free_payment_record(
     api_gateway_event: Any,
     monkeypatch: pytest.MonkeyPatch,
+    phone_fields: dict[str, str],
+    stored_phone: tuple[str | None, str | None],
 ) -> None:
     """Slot insert (add + flush) must run before ``record_reservation_customer_payment``."""
     monkeypatch.setattr(
@@ -1337,7 +1360,7 @@ def test_intro_call_new_enrollment_persists_slot_before_free_payment_record(
         lambda *_a, **_k: (slot_start, slot_end),
     )
 
-    contact_id = uuid4()
+    contact = MagicMock(id=uuid4(), phone_region=None, phone_national_number=None)
     service_uuid = uuid4()
     intro_catalog_svc = SimpleNamespace(
         id=service_uuid,
@@ -1408,11 +1431,7 @@ def test_intro_call_new_enrollment_persists_slot_before_free_payment_record(
             pass
 
         def upsert_by_email(self, _email: str, **kwargs: object) -> tuple[object, bool]:
-            c = MagicMock()
-            c.id = contact_id
-            c.phone_region = None
-            c.phone_national_number = None
-            return c, True
+            return contact, True
 
         def update(self, *_a: object, **_k: object) -> None:
             return None
@@ -1487,7 +1506,7 @@ def test_intro_call_new_enrollment_persists_slot_before_free_payment_record(
     body = {
         "attendeeName": "Pat Parent",
         "attendeeEmail": "pat@example.com",
-        "attendeePhone": "",
+        **phone_fields,
         "serviceKey": "intro-call",
         "serviceInstanceSlug": "intro-call-free-15min",
         "paymentMethod": "free",
@@ -1504,6 +1523,27 @@ def test_intro_call_new_enrollment_persists_slot_before_free_payment_record(
     resp = _handle_public_reservation(event, "POST")
     assert resp["statusCode"] == 202
     assert "add_intro_slot" in ops_holder["ops"]
+    assert (contact.phone_region, contact.phone_national_number) == stored_phone
+
+
+def test_intro_call_rejects_phone_that_is_not_valid(
+    api_gateway_event: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.api.public_reservations.verify_turnstile_token",
+        lambda *_a, **_k: True,
+    )
+    body = _reservation_body(
+        attendeePhone="41234567",
+        bookingSystem="intro-call-booking",
+        serviceKey="intro-call",
+        paymentMethod="free",
+        totalAmount=0,
+    )
+    resp = _handle_public_reservation(_post_event(api_gateway_event, body), "POST")
+    assert resp["statusCode"] == 400
+    assert json.loads(resp["body"])["field"] == "phone_number"
 
 
 def test_handle_public_reservation_consultation_booking_accepts_extra_slot_start_only(

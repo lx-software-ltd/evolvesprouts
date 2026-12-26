@@ -479,6 +479,60 @@ describe('ContactUsForm section', () => {
     });
   });
 
+  function fillAndSubmit(phone: string) {
+    const request = vi.fn().mockResolvedValue(null);
+    mockedCreateCrmApiClient.mockReturnValue({ request });
+    renderContactUsForm();
+
+    const form = enContent.contactUs.form;
+    fireEvent.change(screen.getByLabelText(new RegExp(`^${form.firstNameLabel}`)), {
+      target: { value: 'Pat' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp(form.emailFieldLabel)), {
+      target: { value: 'parent@example.com' },
+    });
+    const phoneInput = screen.getByRole('textbox', {
+      name: new RegExp(`^${form.phoneLabel}`),
+    });
+    fireEvent.change(phoneInput, { target: { value: phone } });
+    fireEvent.change(screen.getByLabelText(new RegExp(form.messageLabel)), {
+      target: { value: 'Hello.' },
+    });
+    fireEvent.click(screen.getByTestId('mock-turnstile-captcha-solve'));
+    fireEvent.click(screen.getByRole('button', { name: form.submitLabel }));
+    return { phoneInput, request };
+  }
+
+  it.each([
+    { typed: '', phone: undefined, country: undefined },
+    { typed: '+852 9123 4567', phone: '91234567', country: 'HK' },
+    { typed: '９１２３４５６７', phone: '91234567', country: 'HK' },
+    { typed: '+65 8123 4567', phone: '81234567', country: 'SG' },
+    { typed: '+1 416 555 0123', phone: '4165550123', country: 'CA' },
+  ])('sends phone "$typed" as "$phone" in $country', async ({ typed, phone, country }) => {
+    const { request } = fillAndSubmit(typed);
+
+    expect(
+      await screen.findByText(enContent.contactUs.form.successTitle),
+    ).toBeInTheDocument();
+    const body = request.mock.calls[0]?.[0]?.body;
+    expect(body.phone_number).toBe(phone);
+    expect(body.phone_country).toBe(country);
+  });
+
+  it.each(['4123 4567', 'call me', '65 8123 4567'])(
+    'shows an error on the phone field and does not send "%s"',
+    (typed) => {
+      const { phoneInput, request } = fillAndSubmit(typed);
+
+      expect(phoneInput).toHaveAttribute('aria-invalid', 'true');
+      expect(phoneInput).toHaveAccessibleDescription(
+        enContent.contactUs.form.phoneInvalidForCountry,
+      );
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
   it('submits the validated form payload to the contact-us API endpoint', async () => {
     const request = vi.fn().mockResolvedValue(null);
     mockedCreateCrmApiClient.mockReturnValue({
