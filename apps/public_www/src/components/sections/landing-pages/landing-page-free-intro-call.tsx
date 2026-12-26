@@ -308,7 +308,7 @@ export function LandingPageFreeIntroCall({
     const payload: ReservationSubmissionPayload = {
       attendeeName: normalizedFullName,
       attendeeEmail: email.trim(),
-      attendeePhone: phoneFilled ? normalizedPhone : '',
+      attendeePhone: submitPhoneDigits,
       attendeeCountry: phoneFilled ? phoneCountry : undefined,
       interestedTopics: interestedTopics.trim() || undefined,
       commentsFieldLabel: introContent.topicsFieldLabel,

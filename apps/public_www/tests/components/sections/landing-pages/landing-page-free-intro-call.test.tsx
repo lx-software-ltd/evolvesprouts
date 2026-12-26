@@ -146,6 +146,51 @@ describe('LandingPageFreeIntroCall', () => {
       .toBeInTheDocument();
   });
 
+  it.each([
+    { typedPhone: '9123 4567', sentPhone: '91234567' },
+    { typedPhone: '+852 9123 4567', sentPhone: '85291234567' },
+  ])('sends phone "$typedPhone" as digits only', async ({ typedPhone, sentPhone }) => {
+    render(
+      <LandingPageFreeIntroCall
+        locale='en'
+        pageTitle={bookAFreeCall.en.meta.title}
+        introContent={bookAFreeCall.en.introCall}
+        paymentModalContent={enContent.bookingModal.paymentModal}
+        commonAccessibility={enContent.common.accessibility}
+        captchaContent={enContent.common.captcha}
+        whatsappHref='https://wa.me/85290000000'
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '09:00' }));
+    fireEvent.change(screen.getByLabelText(/Your name/i), {
+      target: { value: 'Test Parent' },
+    });
+    fireEvent.change(screen.getByLabelText(/Your email/i), {
+      target: { value: 'parent@example.com' },
+    });
+    fireEvent.change(
+      screen.getByRole('textbox', { name: bookAFreeCall.en.introCall.phoneFieldLabel }),
+      { target: { value: typedPhone } },
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: /Terms/i }));
+    fireEvent.click(await screen.findByTestId('mock-turnstile-captcha-solve'));
+    fireEvent.click(
+      screen.getByRole('button', { name: bookAFreeCall.en.introCall.submitLabel }),
+    );
+
+    await waitFor(() => {
+      expect(submitReservationSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(submitReservationSpy.mock.calls[0]?.[1]?.payload).toMatchObject({
+      attendeePhone: sentPhone,
+      attendeeCountry: 'HK',
+    });
+    expect(
+      await screen.findByRole('heading', { name: bookAFreeCall.en.introCall.thankYouTitle }),
+    ).toBeInTheDocument();
+  });
+
   it('disables submit while the reservation request is pending', async () => {
     let resolveSubmit: (() => void) | undefined;
     const pending = new Promise<void>((resolve) => {
